@@ -1,16 +1,14 @@
 // Entry point untuk Vercel Serverless Function.
-// Vercel otomatis compile file ini + semua import-nya. NestJS app di-init
-// sekali per lambda instance, lalu di-cache (serverless warm start).
-//
-// Semua route Nest tetap pakai prefix `/api`, Vercel routing: GET /api/foo
-// → file ini → Nest menerima `/api/foo`.
+// NestJS app di-init sekali per lambda instance, lalu di-cache (warm start).
+// Import dari ../dist (hasil `nest build`), BUKAN ../src — biar bundling Vercel
+// tidak kena masalah decorator/metadata TypeScript yang esbuild belum support penuh.
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import express, { type Request, type Response } from 'express';
-import { AppModule } from '../src/app.module.js';
-import { TransformResponseInterceptor } from '../src/interceptors/transform-response/transform-response.interceptor.js';
-import { AllExceptionsFilter } from '../src/filters/http-exception.filter.js';
+import { AppModule } from '../dist/app.module.js';
+import { TransformResponseInterceptor } from '../dist/interceptors/transform-response/transform-response.interceptor.js';
+import { AllExceptionsFilter } from '../dist/filters/http-exception.filter.js';
 
 let cachedServer: express.Express | null = null;
 
