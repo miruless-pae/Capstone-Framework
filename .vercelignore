@@ -1,0 +1,10 @@
+docker-compose.yml
+.env
+.env.local
+dist/
+node_modules/
+*.log
+.vscode/
+.idea/
+test/
+coverage/

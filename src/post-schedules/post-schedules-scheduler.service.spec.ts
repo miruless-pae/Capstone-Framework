@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PostSchedulesSchedulerService } from './post-schedules-scheduler.service.js';
 
-function setup(claimed: string[], publish = vi.fn(async () => undefined)) {
+function setup(claimed: string[], publish: any = vi.fn(async () => undefined)) {
   // pg mengembalikan [baris, jumlah] untuk UPDATE ... RETURNING
   const dataSource = { query: vi.fn(async () => [claimed.map((id) => ({ id })), claimed.length]) };
   const config = { get: vi.fn((key: string) => ({ SCHEDULER_BATCH_SIZE: 5 })[key]) };

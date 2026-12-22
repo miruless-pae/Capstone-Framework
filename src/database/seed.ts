@@ -60,20 +60,29 @@ function rng(seed: number) {
 }
 
 async function main() {
+  // Prioritas: DIRECT_URL (session mode) → DATABASE_URL → DB_* individual.
+  // Supabase/managed Postgres butuh SSL.
+  const url = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
+  const useSsl = process.env.DB_SSL === 'true' || !!url;
   const dataSource = new DataSource({
     type: 'postgres',
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT ?? 5432),
-    username: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_DATABASE,
+    ...(url
+      ? { url }
+      : {
+          host: process.env.DB_HOST,
+          port: Number(process.env.DB_PORT ?? 5432),
+          username: process.env.DB_USER,
+          password: process.env.DB_PASSWORD,
+          database: process.env.DB_DATABASE,
+        }),
+    ssl: useSsl ? { rejectUnauthorized: false } : false,
     entities: [
       User, Brand, SocialAccount, CanvaAccount, OauthToken, MediaAsset, Folder, GeneratedCaption,
       AiJob, PostSchedule, PostScheduleMedia, PublishedPost, AnalyticsSnapshot, Comment,
       CommentLabel, CommentReply, Notification, ActivityLog,
       AiModelEntity, PlatformCredential, ContentRule, AlertRule, FeatureFlag, SystemSetting,
     ],
-    synchronize: true,
+    synchronize: false,
   });
   await dataSource.initialize();
 
