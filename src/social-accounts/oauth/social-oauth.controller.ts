@@ -1,12 +1,15 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
+  Post,
   Query,
   Res,
 } from '@nestjs/common';
+import { IsString, IsUUID, MinLength } from 'class-validator';
 import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { AuthUser } from '../../common/decorators/current-user.decorator.js';
@@ -14,6 +17,15 @@ import { Public } from '../../common/decorators/public.decorator.js';
 import { Platform } from '../../common/enums.js';
 import { SocialOAuthService } from './social-oauth.service.js';
 import { SocialOAuthProviderRegistry } from './provider-registry.js';
+
+export class ImportTokenDto {
+  @IsUUID()
+  brandId!: string;
+
+  @IsString()
+  @MinLength(20)
+  accessToken!: string;
+}
 
 @Controller('social/oauth')
 export class SocialOAuthController {
@@ -65,6 +77,26 @@ export class SocialOAuthController {
       state,
     );
     res.redirect(302, redirectUrl);
+  }
+
+  // Admin/dev fallback: import akun dari User Access Token yang dibuat manual
+  // di Meta Graph API Explorer. Dipakai saat OAuth dialog di production tidak
+  // kasih pilihan Page/IG (mis. karena scope instagram_basic belum di-approve
+  // App Review oleh Meta — standar untuk app Dev mode).
+  //
+  // Body: { brandId: "...", accessToken: "EAAhv..." }
+  @Post(':platform/import-token')
+  importToken(
+    @CurrentUser() user: AuthUser,
+    @Param('platform') platform: string,
+    @Body() dto: ImportTokenDto,
+  ) {
+    return this.oauthService.importFromUserToken(
+      this.parsePlatform(platform),
+      dto.brandId,
+      user.id,
+      dto.accessToken,
+    );
   }
 
   private parsePlatform(value: string): Platform {

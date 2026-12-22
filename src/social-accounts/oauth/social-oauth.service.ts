@@ -151,6 +151,47 @@ export class SocialOAuthService {
     return { redirectUrl: redirectUrl.toString() };
   }
 
+  // Developer/admin flow: import akun dari User Access Token yang dibuat manual
+  // di Meta Graph API Explorer. Dipakai saat OAuth dialog di-production gagal
+  // kasih checkbox Pages/IG (mis. karena user bukan Tester, atau IG scope belum
+  // di-approve App Review). Token harus sudah long-lived (atau short-lived pun
+  // OK — nanti cukup dipakai sekali untuk fetch Page tokens yang lebih tahan).
+  async importFromUserToken(
+    platform: Platform,
+    brandId: string,
+    userId: string,
+    accessToken: string,
+  ): Promise<SocialAccount[]> {
+    const provider = this.requireProvider(platform);
+    await this.brandsService.findOwned(brandId, userId);
+
+    const token: NormalizedToken = {
+      accessToken,
+      refreshToken: null,
+      expiresAt: null,
+      scope: null,
+    };
+
+    const accounts = await provider.listAvailableAccounts(token, platform);
+    if (accounts.length === 0) {
+      throw new BadRequestException(
+        `Tidak ada akun ${platform} yang bisa dihubungkan dengan token ini`,
+      );
+    }
+
+    const saved = await this.persistAccounts(brandId, userId, platform, accounts, token);
+    for (const account of saved) {
+      await this.activityLogs.log({
+        userId,
+        action: 'connect',
+        entity: 'social_accounts',
+        entityId: account.id,
+        metadata: { platform, via: 'import_token' },
+      });
+    }
+    return saved;
+  }
+
   // --- Internals ----------------------------------------------------------
 
   private requireProvider(platform: Platform): SocialOAuthProvider {
