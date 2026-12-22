@@ -29,6 +29,8 @@ import { MonitoringModule } from './admin/monitoring/monitoring.module.js';
 import { CanvaModule } from './canva/canva.module.js';
 import { GeminiModule } from './gemini/gemini.module.js';
 import { GeneratorModule } from './generator/generator.module.js';
+import { StorageModule } from './storage/storage.module.js';
+import { InternalModule } from './internal/internal.module.js';
 
 @Module({
   imports: [
@@ -37,11 +39,34 @@ import { GeneratorModule } from './generator/generator.module.js';
       validationSchema: Joi.object({
         PORT: Joi.number().default(3000),
         NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
-        DB_HOST: Joi.string().required(),
+        // Supabase pooler: pakai DATABASE_URL (prioritas). Lokal/docker: pakai DB_* individual.
+        // DATABASE_URL = transaction mode (port 6543) untuk runtime.
+        // DIRECT_URL = session mode (port 5432) untuk bootstrap/migration (tidak dibaca di runtime).
+        DATABASE_URL: Joi.string().uri({ scheme: ['postgres', 'postgresql'] }).allow('').optional(),
+        DIRECT_URL: Joi.string().uri({ scheme: ['postgres', 'postgresql'] }).allow('').optional(),
+        DB_HOST: Joi.string().when('DATABASE_URL', {
+          is: Joi.exist().not(''),
+          then: Joi.optional(),
+          otherwise: Joi.required(),
+        }),
         DB_PORT: Joi.number().default(5432),
-        DB_USER: Joi.string().required(),
-        DB_PASSWORD: Joi.string().required(),
-        DB_DATABASE: Joi.string().required(),
+        DB_USER: Joi.string().when('DATABASE_URL', {
+          is: Joi.exist().not(''),
+          then: Joi.optional(),
+          otherwise: Joi.required(),
+        }),
+        DB_PASSWORD: Joi.string().when('DATABASE_URL', {
+          is: Joi.exist().not(''),
+          then: Joi.optional(),
+          otherwise: Joi.required(),
+        }),
+        DB_DATABASE: Joi.string().when('DATABASE_URL', {
+          is: Joi.exist().not(''),
+          then: Joi.optional(),
+          otherwise: Joi.required(),
+        }),
+        DB_SSL: Joi.boolean().optional(),
+        DB_POOL_MAX: Joi.number().optional(),
         JWT_SECRET: Joi.string().min(32).required(),
         JWT_EXPIRES_IN: Joi.string().default('7d'),
         // Web Client ID Google (audience untuk verifikasi ID token); kosong = login Google nonaktif
@@ -58,28 +83,91 @@ import { GeneratorModule } from './generator/generator.module.js';
         CANVA_REDIRECT_URI: Joi.string().uri().allow('').optional(),
         CANVA_MCP_URL: Joi.string().uri().default('https://api.canva.com/connect/v1/mcp'),
         // AES-256-GCM 32-byte key untuk enkripsi Canva token + continuation token. 64 hex chars.
+        // Juga dipakai untuk enkripsi oauth_tokens (Meta/Threads) — WAJIB di-set kalau pakai social OAuth.
         TOKEN_ENCRYPTION_KEY: Joi.string().pattern(/^[0-9a-fA-F]{64}$/).allow('').optional(),
         // Gemini (prompt → DesignSpec). Kosong = fitur generator AI nonaktif.
         GEMINI_API_KEY: Joi.string().allow('').optional(),
         GEMINI_MODEL: Joi.string().default('gemini-2.5-flash'),
         FRONTEND_URL: Joi.string().uri().default('http://localhost:5173'),
+
+        // Storage S3-compatible (Supabase/R2/MinIO) untuk media upload
+        STORAGE_DRIVER: Joi.string().valid('s3').default('s3'),
+        S3_ENDPOINT: Joi.string().uri().allow('').optional(),
+        S3_REGION: Joi.string().default('auto'),
+        S3_BUCKET: Joi.string().allow('').optional(),
+        S3_ACCESS_KEY_ID: Joi.string().allow('').optional(),
+        S3_SECRET_ACCESS_KEY: Joi.string().allow('').optional(),
+        S3_FORCE_PATH_STYLE: Joi.boolean().default(false),
+
+        // Meta OAuth (Facebook Page + Instagram Business) — satu app untuk 2 platform
+        META_APP_ID: Joi.string().allow('').optional(),
+        META_APP_SECRET: Joi.string().allow('').optional(),
+        META_REDIRECT_URI: Joi.string().uri().allow('').optional(),
+        META_GRAPH_VERSION: Joi.string().default('v21.0'),
+        // Config ID dari Facebook Login for Business (opsional; untuk scope pages_manage_posts tanpa App Review)
+        META_LOGIN_CONFIG_ID: Joi.string().allow('').optional(),
+
+        // Threads OAuth (app terpisah di Meta Developer)
+        THREADS_APP_ID: Joi.string().allow('').optional(),
+        THREADS_APP_SECRET: Joi.string().allow('').optional(),
+        THREADS_REDIRECT_URI: Joi.string().uri().allow('').optional(),
+
+        // Switch publisher real vs mock
+        USE_MOCK_PUBLISHER: Joi.boolean().default(false),
+
+        // Token refresh scheduler untuk social OAuth
+        SOCIAL_TOKEN_REFRESH_ENABLED: Joi.boolean().default(true),
+        SOCIAL_TOKEN_REFRESH_INTERVAL_MS: Joi.number().min(60000).default(86400000),
+
+        // Secret untuk auth endpoint /internal/cron/* (Vercel Cron Jobs)
+        // Vercel kirim "Authorization: Bearer <CRON_SECRET>" otomatis.
+        CRON_SECRET: Joi.string().min(16).allow('').optional(),
       }),
     }),
 
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        type: 'postgres',
-        host: configService.get<string>('DB_HOST'),
-        port: configService.get<number>('DB_PORT'),
-        username: configService.get<string>('DB_USER'),
-        password: configService.get<string>('DB_PASSWORD'),
-        database: configService.get<string>('DB_DATABASE'),
-        autoLoadEntities: true,
-        // Hanya untuk development: tabel dibuat/diubah otomatis dari entity.
-        // Di production gunakan migration, jangan synchronize.
-        synchronize: configService.get<string>('NODE_ENV') === 'development',
-      }),
+      useFactory: (configService: ConfigService) => {
+        const isProd = configService.get<string>('NODE_ENV') === 'production';
+        const databaseUrl = configService.get<string>('DATABASE_URL');
+        const useSsl = configService.get<boolean>('DB_SSL') ?? isProd;
+
+        // Di serverless (Vercel), setiap lambda hanya boleh pegang 1 koneksi
+        // supaya tidak ngabisin pool PgBouncer Supabase. Di VM biasa default
+        // TypeORM/node-postgres aman.
+        const serverlessPool = isProd
+          ? {
+              max: Number(configService.get<string>('DB_POOL_MAX') ?? 1),
+              connectionTimeoutMillis: 5000,
+              idleTimeoutMillis: 10_000,
+            }
+          : undefined;
+
+        // DATABASE_URL (Supabase pooler format) diprioritaskan kalau ada,
+        // jatuh balik ke DB_HOST/PORT/USER/PASSWORD/DATABASE.
+        const base = databaseUrl
+          ? { url: databaseUrl }
+          : {
+              host: configService.get<string>('DB_HOST'),
+              port: configService.get<number>('DB_PORT'),
+              username: configService.get<string>('DB_USER'),
+              password: configService.get<string>('DB_PASSWORD'),
+              database: configService.get<string>('DB_DATABASE'),
+            };
+
+        return {
+          type: 'postgres' as const,
+          ...base,
+          autoLoadEntities: true,
+          // Hanya untuk development: tabel dibuat/diubah otomatis dari entity.
+          // Di production gunakan migration, jangan synchronize.
+          synchronize: configService.get<string>('NODE_ENV') === 'development',
+          // Supabase/managed Postgres butuh SSL. rejectUnauthorized=false karena
+          // Supabase pakai self-signed root yang tidak selalu ada di truststore lambda.
+          ssl: useSsl ? { rejectUnauthorized: false } : false,
+          extra: serverlessPool,
+        };
+      },
     }),
 
     AuthModule,
@@ -107,6 +195,8 @@ import { GeneratorModule } from './generator/generator.module.js';
     CanvaModule,
     GeminiModule,
     GeneratorModule,
+    StorageModule,
+    InternalModule,
   ],
   controllers: [AppController],
 })

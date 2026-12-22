@@ -12,7 +12,7 @@ import { createHash, randomBytes } from 'crypto';
 import { DataSource, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
 import { TokenEncryption } from '../../common/utils/token-encryption.js';
 import { CanvaConnection } from '../entities/canva-connection.entity.js';
-import { OAuthState } from '../entities/oauth-state.entity.js';
+import { OAuthState } from '../../oauth-tokens/entities/oauth-state.entity.js';
 
 interface CanvaTokenResponse {
   access_token: string;
@@ -82,8 +82,10 @@ export class CanvaOAuthService {
     await this.stateRepository.save(
       this.stateRepository.create({
         state,
+        provider: 'canva',
         verifier,
         userId,
+        brandId: null,
         expiresAt: new Date(Date.now() + 5 * 60 * 1000),
       }),
     );
@@ -147,7 +149,9 @@ export class CanvaOAuthService {
       throw new UnauthorizedException('Parameter callback OAuth tidak valid');
     }
 
-    const session = await this.stateRepository.findOne({ where: { state } });
+    const session = await this.stateRepository.findOne({
+      where: { state, provider: 'canva' },
+    });
     if (!session || !session.userId) {
       throw new UnauthorizedException('OAuth state tidak valid');
     }
@@ -156,6 +160,7 @@ export class CanvaOAuthService {
     // Atomic state consumption.
     const consumed = await this.stateRepository.delete({
       state,
+      provider: 'canva',
       userId: session.userId,
       expiresAt: MoreThan(now),
     });
@@ -168,7 +173,7 @@ export class CanvaOAuthService {
       token = await this.requestToken({
         grant_type: 'authorization_code',
         code,
-        code_verifier: session.verifier,
+        code_verifier: session.verifier!,
         redirect_uri: this.redirectUri,
         resource: this.mcpResource,
       });
@@ -326,7 +331,7 @@ export class CanvaOAuthService {
 
   async disconnect(userId: string) {
     await this.dataSource.transaction(async (manager) => {
-      await manager.getRepository(OAuthState).delete({ userId });
+      await manager.getRepository(OAuthState).delete({ userId, provider: 'canva' });
       await manager.getRepository(CanvaConnection).softDelete({ userId });
     });
     return { message: 'Koneksi Canva diputuskan' };
