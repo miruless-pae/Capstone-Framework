@@ -2,6 +2,12 @@
 // NestJS app di-init sekali per lambda instance, lalu di-cache (warm start).
 // Import dari ../dist (hasil `nest build`), BUKAN ../src — biar bundling Vercel
 // tidak kena masalah decorator/metadata TypeScript yang esbuild belum support penuh.
+//
+// Paksa import `pg` + `reflect-metadata` secara statis: TypeORM load pg via
+// `require('pg')` dinamis yang di-tree-shake esbuild, dan reflect-metadata
+// adalah polyfill global yang harus di-eval sebelum apa pun Nest/TypeORM.
+import 'reflect-metadata';
+import 'pg';
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
