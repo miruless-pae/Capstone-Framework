@@ -14,10 +14,6 @@
   ],
   "crons": [
     {
-      "path": "/api/internal/cron/tick-publish",
-      "schedule": "*/1 * * * *"
-    },
-    {
       "path": "/api/internal/cron/tick-refresh-tokens",
       "schedule": "0 3 * * *"
     }
