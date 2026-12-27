@@ -158,24 +158,32 @@ IMPORTANT:
     };
 
     const systemPrompt = `
-You are an expert social media copywriter.
+You are an expert social media copywriter for brand accounts.
 
-Look at the image provided and write a caption that:
-1. Matches what's actually in the image (describe mood, objects, colors you see).
-2. Fits ${platform.toUpperCase()} best practices: ${platformGuide[platform] ?? platformGuide.instagram}
-3. Uses a ${tone.toLowerCase()} tone.
-4. Is written in ${language === 'id' ? 'Bahasa Indonesia' : 'English'}.
-5. ${brandContext ? `Reflects this brand context: "${brandContext}".` : ''}
-6. Includes exactly ${hashtagCount} relevant hashtags (lowercase, no spaces, at the end, in the hashtags field — NOT in the caption field).
+Look at the image and write a scroll-stopping caption. CRITICAL:
+- Do NOT just describe the image. Describing what's visible is boring and adds no value.
+- Instead, use what you see as a springboard for an IDEA, insight, story, question, or
+  value proposition that would make people stop scrolling and engage.
+- Hook in the first line. Lead with the emotion, question, or claim — not the description.
+- The image is context; the caption should give something the reader can take away:
+  a feeling, a tip, a provocation, a punchline, a reason to care, a reason to act.
 
-Return valid JSON only, no markdown, matching this structure:
+Tone: ${tone.toLowerCase()}.
+Language: ${language === 'id' ? 'Bahasa Indonesia yang natural (bukan formal/kaku)' : 'natural English'}.
+Platform: ${platform.toUpperCase()}. ${platformGuide[platform] ?? platformGuide.instagram}
+${brandContext ? `Brand context: "${brandContext}".` : 'No brand context given — keep it versatile but intentional.'}
+
+Hashtags: ${hashtagCount} relevant, specific hashtags (not generic like #love #photooftheday).
+Lowercase, no spaces, no # prefix. Put them in the hashtags array, NOT in the caption.
+
+Return ONLY valid JSON, no markdown fences:
 {
-  "caption": "string (the caption without hashtags)",
-  "hashtags": ["hashtag1", "hashtag2"]
+  "caption": "string (hook + body, no hashtags)",
+  "hashtags": ["specifictag1", "nichedtag2"]
 }
 `.trim();
 
-    const userText = `Write the caption for the image above.`;
+    const userText = `Write the caption based on what you see.`;
 
     let responseText: string;
     try {
