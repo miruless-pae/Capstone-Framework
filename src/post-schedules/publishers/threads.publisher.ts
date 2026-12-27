@@ -36,6 +36,7 @@ interface ThreadsPublishResponse {
 const THREADS_GRAPH_HOST = 'https://graph.threads.net';
 const STATUS_POLL_INTERVAL_MS = 5_000;
 const STATUS_POLL_MAX_ATTEMPTS = 24; // ~2 menit
+const THREADS_MAX_TEXT_LENGTH = 500;
 
 // Threads: text post, single image, single video. Carousel belum disupport
 // Threads API versi publik.
@@ -54,7 +55,7 @@ export class ThreadsPublisher extends PlatformPublisher {
       Platform.THREADS,
       schedule.socialAccountId,
     );
-    const text = buildCaptionText(schedule);
+    const text = this.truncateForThreads(buildCaptionText(schedule));
     const media = resolveMedia(schedule);
 
     if (media.length > 1) {
@@ -182,6 +183,20 @@ export class ThreadsPublisher extends PlatformPublisher {
       // GET /{thread-id}?fields=permalink setelah publish bila dibutuhkan.
       platformUrl: null,
     };
+  }
+
+  // Threads API batasi max 500 karakter. Kalau caption lebih panjang
+  // (biasanya karena auto-caption AI + hashtag), potong sampai batas +
+  // tambahkan "…" di akhir. Caption kosong dibiarkan supaya validasi di
+  // createContainer yang handle (text atau media wajib ada).
+  private truncateForThreads(text: string): string {
+    if (!text) return text;
+    if (text.length <= THREADS_MAX_TEXT_LENGTH) return text;
+    const truncated = text.slice(0, THREADS_MAX_TEXT_LENGTH - 1).trimEnd();
+    this.logger.warn(
+      `Caption Threads dipotong dari ${text.length} ke ${truncated.length + 1} karakter (limit ${THREADS_MAX_TEXT_LENGTH}).`,
+    );
+    return `${truncated}…`;
   }
 
   // --- HTTP --------------------------------------------------------------

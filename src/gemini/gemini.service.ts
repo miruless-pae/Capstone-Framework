@@ -154,7 +154,7 @@ IMPORTANT:
       facebook:
         'Facebook post caption (natural tone, boleh lebih panjang, pakai pertanyaan atau CTA di akhir).',
       threads:
-        'Threads caption (max 500 chars, conversational, lebih singkat dari Instagram).',
+        'Threads caption STRICT MAX 500 characters INCLUDING hashtags (count carefully). Short, punchy, one-shot. Cut filler words.',
     };
 
     const systemPrompt = `
