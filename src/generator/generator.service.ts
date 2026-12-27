@@ -16,6 +16,10 @@ import { TokenEncryption } from '../common/utils/token-encryption.js';
 import { CanvaService } from '../canva/canva.service.js';
 import { GeminiService } from '../gemini/gemini.service.js';
 import { DesignSpec } from '../gemini/interfaces/design-spec.interface.js';
+import { MediaOrigin, MediaType } from '../common/enums.js';
+import { MediaService } from '../media/media.service.js';
+import { StorageService } from '../storage/storage.service.js';
+import { MediaAsset } from '../media/entities/media-asset.entity.js';
 import { CanvaDesignAdapterService } from './canva-design-adapter.service.js';
 import { DesignHistoryQueryDto } from './dto/design-history-query.dto.js';
 import { GenerateDesignDto } from './dto/generate-design.dto.js';
@@ -31,7 +35,34 @@ export class GeneratorService {
     private readonly gemini: GeminiService,
     private readonly canva: CanvaService,
     private readonly adapter: CanvaDesignAdapterService,
+    private readonly media: MediaService,
+    private readonly storage: StorageService,
   ) {}
+
+  // Simpan hasil generator (PNG dari exportDesignPng) ke COS + register di
+  // media_assets dengan origin=IMAGE_AI. Dipanggil dari POST
+  // /generator/:jobId/save-to-library.
+  async saveToLibrary(
+    userId: string,
+    jobId: string,
+    brandId: string,
+  ): Promise<MediaAsset> {
+    const png = await this.exportDesignPng(userId, jobId);
+    const put = await this.storage.putObject({
+      brandId,
+      filename: png.filename,
+      mimeType: png.contentType,
+      body: png.buffer,
+    });
+    return this.media.create(brandId, userId, {
+      storageKey: put.storageKey,
+      filename: png.filename,
+      mimeType: png.contentType,
+      size: put.size,
+      type: MediaType.IMAGE,
+      origin: MediaOrigin.IMAGE_AI,
+    });
+  }
 
   // ================= MCP response helpers =================
   private extractMcpData(response: any): Record<string, any> {

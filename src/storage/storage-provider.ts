@@ -28,6 +28,18 @@ export interface CreateUploadIntentInput {
   purpose?: 'media' | 'thumbnail';
 }
 
+export interface PutObjectInput {
+  brandId: string;
+  filename: string;
+  mimeType: string;
+  body: Buffer;
+}
+
+export interface PutObjectResult {
+  storageKey: string;
+  size: number;
+}
+
 export abstract class StorageProvider {
   // Bangun URL publik dari storage_key. Harus reachable dari internet
   // (Meta / Threads akan GET URL ini saat publish).
@@ -35,6 +47,10 @@ export abstract class StorageProvider {
 
   // Bikin presigned URL agar client upload langsung.
   abstract createUploadIntent(input: CreateUploadIntentInput): Promise<UploadIntent>;
+
+  // Upload buffer langsung dari server. Dipakai saat backend yang pegang bytes
+  // (hasil generator, canva export, dll).
+  abstract putObject(input: PutObjectInput): Promise<PutObjectResult>;
 
   // Hapus objek. Dipakai saat MediaAsset di-hard-delete (scope future).
   abstract delete(storageKey: string): Promise<void>;

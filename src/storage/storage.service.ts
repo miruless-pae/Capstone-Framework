@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
   CreateUploadIntentInput,
+  PutObjectInput,
+  PutObjectResult,
   StorageProvider,
   UploadIntent,
 } from './storage-provider.js';
@@ -18,6 +20,10 @@ export class StorageService {
 
   createUploadIntent(input: CreateUploadIntentInput): Promise<UploadIntent> {
     return this.provider.createUploadIntent(input);
+  }
+
+  putObject(input: PutObjectInput): Promise<PutObjectResult> {
+    return this.provider.putObject(input);
   }
 
   delete(storageKey: string): Promise<void> {

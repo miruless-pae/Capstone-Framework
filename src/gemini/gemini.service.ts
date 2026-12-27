@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  BadRequestException,
   GatewayTimeoutException,
   Injectable,
   Logger,
@@ -8,7 +9,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import axios from 'axios';
 import { TooManyRequestsException } from '../common/exceptions/too-many-requests.exception.js';
+import { CaptionFromImageDto } from './dto/caption-from-image.dto.js';
 import { OptimizePromptDto } from './dto/optimize-prompt.dto.js';
 import { DesignSpec } from './interfaces/design-spec.interface.js';
 
@@ -123,6 +126,131 @@ IMPORTANT:
 
     specification.dimensions = this.getDimensions(dto.aspectRatio, dto.orientation);
     return specification;
+  }
+
+  async captionFromImage(dto: CaptionFromImageDto): Promise<{
+    caption: string;
+    hashtags: string[];
+  }> {
+    const { data, contentType } = await this.fetchImageBytes(dto.imageUrl);
+
+    const model = this.genAI.getGenerativeModel({
+      model: this.modelName,
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.8,
+      },
+    });
+
+    const platform = dto.platform ?? 'instagram';
+    const tone = dto.tone ?? 'Casual';
+    const language = dto.language ?? 'id';
+    const hashtagCount = dto.hashtagCount ?? 5;
+    const brandContext = dto.brandContext?.trim() ?? '';
+
+    const platformGuide: Record<string, string> = {
+      instagram:
+        'Instagram caption (max 2200 chars, hook in first 125 chars, line breaks ok, emoji boleh).',
+      facebook:
+        'Facebook post caption (natural tone, boleh lebih panjang, pakai pertanyaan atau CTA di akhir).',
+      threads:
+        'Threads caption (max 500 chars, conversational, lebih singkat dari Instagram).',
+    };
+
+    const systemPrompt = `
+You are an expert social media copywriter.
+
+Look at the image provided and write a caption that:
+1. Matches what's actually in the image (describe mood, objects, colors you see).
+2. Fits ${platform.toUpperCase()} best practices: ${platformGuide[platform] ?? platformGuide.instagram}
+3. Uses a ${tone.toLowerCase()} tone.
+4. Is written in ${language === 'id' ? 'Bahasa Indonesia' : 'English'}.
+5. ${brandContext ? `Reflects this brand context: "${brandContext}".` : ''}
+6. Includes exactly ${hashtagCount} relevant hashtags (lowercase, no spaces, at the end, in the hashtags field — NOT in the caption field).
+
+Return valid JSON only, no markdown, matching this structure:
+{
+  "caption": "string (the caption without hashtags)",
+  "hashtags": ["hashtag1", "hashtag2"]
+}
+`.trim();
+
+    const userText = `Write the caption for the image above.`;
+
+    let responseText: string;
+    try {
+      const result = await model.generateContent([
+        { text: systemPrompt },
+        {
+          inlineData: {
+            mimeType: contentType,
+            data: data.toString('base64'),
+          },
+        },
+        { text: userText },
+      ]);
+      responseText = result.response.text();
+    } catch (error) {
+      const err = error as { message?: string; status?: number; statusCode?: number; code?: string };
+      this.logger.error(
+        `Gemini vision caption failed. model=${this.modelName} status=${err?.status ?? err?.statusCode} code=${err?.code} message=${err?.message}`,
+      );
+      throw this.handleGeminiError(error);
+    }
+
+    let parsed: { caption?: string; hashtags?: string[] };
+    try {
+      parsed = JSON.parse(responseText);
+    } catch {
+      throw new BadGatewayException('Gemini mengembalikan JSON tidak valid untuk caption.');
+    }
+
+    if (!parsed.caption || typeof parsed.caption !== 'string') {
+      throw new BadGatewayException('Caption dari Gemini kosong.');
+    }
+
+    const hashtags = Array.isArray(parsed.hashtags)
+      ? parsed.hashtags
+          .filter((tag): tag is string => typeof tag === 'string')
+          .map((tag) => tag.replace(/^#+/, '').trim())
+          .filter((tag) => tag.length > 0)
+          .slice(0, hashtagCount)
+      : [];
+
+    return {
+      caption: parsed.caption.trim(),
+      hashtags,
+    };
+  }
+
+  private async fetchImageBytes(url: string): Promise<{
+    data: Buffer;
+    contentType: string;
+  }> {
+    try {
+      const response = await axios.get<ArrayBuffer>(url, {
+        responseType: 'arraybuffer',
+        timeout: 15000,
+        maxContentLength: 10 * 1024 * 1024,
+        validateStatus: (s) => s >= 200 && s < 300,
+      });
+      const contentType =
+        (response.headers['content-type'] as string | undefined)?.split(';')[0]?.trim() ??
+        'image/jpeg';
+      if (!/^image\//i.test(contentType)) {
+        throw new BadRequestException(`URL bukan gambar (content-type=${contentType}).`);
+      }
+      return { data: Buffer.from(response.data), contentType };
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      const err = error as { message?: string; code?: string; response?: { status?: number } };
+      this.logger.warn(
+        `Gagal fetch gambar untuk caption. url=${url} status=${err?.response?.status} code=${err?.code} message=${err?.message}`,
+      );
+      throw new BadRequestException(
+        `Tidak bisa mengakses gambar (${err?.response?.status ?? err?.code ?? 'unknown'}).`,
+      );
+    }
   }
 
   private getDimensions(

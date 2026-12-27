@@ -70,7 +70,10 @@ export class SocialOAuthService {
     await this.stateRepository.save(
       this.stateRepository.create({
         state,
-        provider: provider.key,
+        // Simpan platform (bukan provider.key) supaya callback bisa deteksi
+        // platform asli dari state — penting untuk Meta (fb+ig satu provider
+        // tapi redirect_uri cuma satu, biasanya /facebook/callback).
+        provider: platform,
         verifier: pkce?.verifier ?? null,
         userId,
         brandId,
@@ -89,24 +92,26 @@ export class SocialOAuthService {
   }
 
   async handleCallback(
-    platform: Platform,
+    routePlatform: Platform,
     code: string,
     state: string,
   ): Promise<{ redirectUrl: string }> {
-    const provider = this.requireProvider(platform);
     const session = this.validateStateFormat(state);
 
-    const row = await this.stateRepository.findOne({
-      where: { state: session, provider: provider.key },
-    });
+    // Lookup by state only — state.provider tells us actual platform
+    // (route platform might differ for Meta FB/IG shared redirect_uri).
+    const row = await this.stateRepository.findOne({ where: { state: session } });
     if (!row || !row.userId || !row.brandId) {
       throw new UnauthorizedException('OAuth state tidak valid');
     }
 
+    // Actual platform from state (issued at /connect time)
+    const actualPlatform = this.parseStoredPlatform(row.provider) ?? routePlatform;
+    const provider = this.requireProvider(actualPlatform);
+
     const now = new Date();
     const consumed = await this.stateRepository.delete({
       state: session,
-      provider: provider.key,
       userId: row.userId,
       expiresAt: MoreThan(now),
     });
@@ -115,21 +120,19 @@ export class SocialOAuthService {
     }
 
     const token = await provider.exchangeCode({
-      platform,
+      platform: actualPlatform,
       code,
       verifier: row.verifier,
     });
 
-    const accounts = await provider.listAvailableAccounts(token, platform);
+    const accounts = await provider.listAvailableAccounts(token, actualPlatform);
     if (accounts.length === 0) {
       throw new BadRequestException(
-        `Tidak ada akun ${platform} yang bisa dihubungkan untuk user ini`,
+        `Tidak ada akun ${actualPlatform} yang bisa dihubungkan untuk user ini`,
       );
     }
 
-    // Default: hubungkan semua akun yang dikembalikan. Saat ini FE tidak punya
-    // UI pilih-akun; kalau nanti perlu, tambahkan endpoint /finalize.
-    const saved = await this.persistAccounts(row.brandId, row.userId, platform, accounts, token);
+    const saved = await this.persistAccounts(row.brandId, row.userId, actualPlatform, accounts, token);
 
     for (const account of saved) {
       await this.activityLogs.log({
@@ -137,7 +140,7 @@ export class SocialOAuthService {
         action: 'connect',
         entity: 'social_accounts',
         entityId: account.id,
-        metadata: { platform, via: 'oauth' },
+        metadata: { platform: actualPlatform, via: 'oauth' },
       });
     }
 
@@ -146,9 +149,15 @@ export class SocialOAuthService {
       this.frontendUrl,
     );
     redirectUrl.searchParams.set('status', 'ok');
-    redirectUrl.searchParams.set('platform', platform);
+    redirectUrl.searchParams.set('platform', actualPlatform);
     redirectUrl.searchParams.set('count', String(saved.length));
     return { redirectUrl: redirectUrl.toString() };
+  }
+
+  private parseStoredPlatform(value: string | null | undefined): Platform | null {
+    if (!value) return null;
+    const known = Object.values(Platform) as string[];
+    return known.includes(value) ? (value as Platform) : null;
   }
 
   // Developer/admin flow: import akun dari User Access Token yang dibuat manual

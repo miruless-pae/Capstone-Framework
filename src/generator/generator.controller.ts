@@ -1,10 +1,17 @@
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
+import { IsString, IsUUID } from 'class-validator';
 import type { Response } from 'express';
 import type { AuthUser } from '../common/decorators/current-user.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { DesignHistoryQueryDto } from './dto/design-history-query.dto.js';
 import { GenerateDesignDto } from './dto/generate-design.dto.js';
 import { GeneratorService } from './generator.service.js';
+
+class SaveToLibraryDto {
+  @IsString()
+  @IsUUID()
+  brandId: string;
+}
 
 @Controller('generator')
 export class GeneratorController {
@@ -39,6 +46,15 @@ export class GeneratorController {
       'Content-Length': result.buffer.length,
     });
     return res.send(result.buffer);
+  }
+
+  @Post(':jobId/save-to-library')
+  async saveToLibrary(
+    @CurrentUser() user: AuthUser,
+    @Param('jobId') jobId: string,
+    @Body() dto: SaveToLibraryDto,
+  ) {
+    return this.generatorService.saveToLibrary(user.id, jobId, dto.brandId);
   }
 
   @Get(':jobId')

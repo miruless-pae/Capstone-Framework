@@ -10,6 +10,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 import {
   CreateUploadIntentInput,
+  PutObjectInput,
+  PutObjectResult,
   StorageProvider,
   UploadIntent,
 } from './storage-provider.js';
@@ -97,6 +99,41 @@ export class S3StorageProvider extends StorageProvider {
       storageKey,
       expiresAt: new Date(Date.now() + UPLOAD_URL_TTL_SECONDS * 1000).toISOString(),
     };
+  }
+
+  async putObject(input: PutObjectInput): Promise<PutObjectResult> {
+    if (!input.body || input.body.length === 0) {
+      throw new BadRequestException('Body kosong, tidak bisa upload.');
+    }
+    if (input.body.length > MAX_SIZE_BYTES) {
+      throw new BadRequestException('Ukuran file melebihi batas.');
+    }
+    if (!input.mimeType || !/^[a-z0-9]+\/[a-z0-9.+-]+$/i.test(input.mimeType)) {
+      throw new BadRequestException('MIME type tidak valid');
+    }
+
+    const storageKey = this.buildKey({
+      brandId: input.brandId,
+      filename: input.filename,
+      mimeType: input.mimeType,
+      size: input.body.length,
+    });
+
+    try {
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: storageKey,
+          Body: input.body,
+          ContentType: input.mimeType,
+        }),
+      );
+    } catch (error) {
+      this.logger.error('Gagal upload buffer ke S3', error as Error);
+      throw new InternalServerErrorException('Gagal menyimpan file ke storage.');
+    }
+
+    return { storageKey, size: input.body.length };
   }
 
   async delete(storageKey: string): Promise<void> {
