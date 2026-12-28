@@ -1,0 +1,32 @@
+# Tambahan untuk docker-compose.yml: web publik + admin + HTTPS vibr.my.id.
+# Aktifkan di VM lewat .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.web.yml
+# Repo web & admin di-clone sejajar dengan repo ini.
+services:
+  web:
+    build:
+      context: ../website-capstone
+      args:
+        API_BASE_URL: http://api:3000/api
+        NEXT_PUBLIC_ADMIN_URL: https://admin.vibr.my.id
+    container_name: vibr-web
+    restart: unless-stopped
+    networks:
+      - backend
+
+  admin:
+    build:
+      context: ../adminweb-capstone
+      args:
+        API_BASE_URL: http://api:3000/api
+    container_name: vibr-admin
+    restart: unless-stopped
+    networks:
+      - backend
+
+  nginx:
+    ports:
+      - "443:443"
+    volumes:
+      - ./nginx/vibr.my.id.conf:/etc/nginx/conf.d/vibr.my.id.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
