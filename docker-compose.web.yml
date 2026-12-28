@@ -3,6 +3,15 @@
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.web.yml
 # Repo web & admin di-clone sejajar dengan repo ini.
 services:
+  # Wajib production di server publik: di mode development, endpoint
+  # forgot-password mengembalikan token reset ke siapa pun yang meminta.
+  # Mode ini juga mematikan synchronize; perubahan skema harus lewat migration.
+  api:
+    environment:
+      NODE_ENV: production
+      DB_SSL: "false" # Postgres di container tidak memakai SSL
+      DB_POOL_MAX: "10" # default production hanya 1 (untuk serverless)
+
   web:
     build:
       context: ../website-capstone
