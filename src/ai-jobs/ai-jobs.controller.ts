@@ -9,6 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { RequireFeature } from '../admin/feature-flags/feature.guard.js';
 import { AiJobsService } from './ai-jobs.service.js';
 import { GenerateImageDto, ListAiJobsQueryDto, RemoveBackgroundDto } from './dto/ai-job.dto.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -33,6 +34,7 @@ export class AiJobsController {
     return this.aiJobsService.findOne(id, user.id);
   }
 
+  @RequireFeature('ai_image_generation')
   @Post('brands/:brandId/ai-jobs/generate-image')
   @HttpCode(HttpStatus.ACCEPTED)
   generateImage(
@@ -43,12 +45,14 @@ export class AiJobsController {
     return this.aiJobsService.generateImage(brandId, user.id, dto);
   }
 
+  @RequireFeature('ai_image_generation')
   @Post('ai-jobs/:id/regenerate')
   @HttpCode(HttpStatus.ACCEPTED)
   regenerate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.aiJobsService.regenerate(id, user.id);
   }
 
+  @RequireFeature('remove_background')
   @Post('brands/:brandId/ai-jobs/remove-background')
   @HttpCode(HttpStatus.ACCEPTED)
   removeBackground(

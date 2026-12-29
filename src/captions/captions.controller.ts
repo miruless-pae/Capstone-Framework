@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { RequireFeature } from '../admin/feature-flags/feature.guard.js';
 import { CaptionsService } from './captions.service.js';
 import { GenerateCaptionDto, UpdateCaptionDto } from './dto/caption.dto.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -25,6 +26,7 @@ export class CaptionsController {
   }
 
   // Generate dengan AI. Hasilnya tersimpan dan id-nya bisa dipakai di banyak jadwal.
+  @RequireFeature('ai_caption')
   @Post('brands/:brandId/captions/generate')
   @HttpCode(HttpStatus.CREATED)
   generate(

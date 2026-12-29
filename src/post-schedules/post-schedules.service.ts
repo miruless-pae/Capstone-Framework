@@ -32,13 +32,14 @@ import {
 } from './dto/post-schedule.dto.js';
 import { PlatformPublisher } from './publishers/platform-publisher.js';
 import { toScheduleBrief } from './post-schedules.mapper.js';
-import { PostScheduleStatus, SocialAccountStatus } from '../common/enums.js';
+import { Platform, PostScheduleStatus, SocialAccountStatus } from '../common/enums.js';
 import { DEFAULT_TIMEZONE } from '../common/constants.js';
 import { addDays, dateKeyInTimeZone, isValidTimeZone } from '../common/utils/date.js';
 import { BrandsService } from '../brands/brands.service.js';
 import { CaptionsService } from '../captions/captions.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
+import { FeatureFlagsService } from '../admin/feature-flags/feature-flags.service.js';
 
 const RELATIONS = {
   socialAccount: true,
@@ -67,6 +68,7 @@ export class PostSchedulesService {
     private readonly notifications: NotificationsService,
     private readonly activityLogs: ActivityLogsService,
     private readonly publisher: PlatformPublisher,
+    private readonly featureFlags: FeatureFlagsService,
   ) {}
 
   // ---------- baca ----------
@@ -144,7 +146,8 @@ export class PostSchedulesService {
 
   async create(brandId: string, userId: string, dto: CreatePostScheduleDto): Promise<PostSchedule> {
     await this.brandsService.findOwned(brandId, userId);
-    await this.assertAccount(brandId, dto.socialAccountId);
+    const account = await this.assertAccount(brandId, dto.socialAccountId);
+    if (dto.scheduledAt) await this.assertCanSchedule(account.platform, userId);
     await this.assertMedia(brandId, dto.mediaAssetIds);
     this.assertSingleCaptionSource(dto);
     const scheduledAt = this.parseSchedule(dto.scheduledAt);
@@ -181,7 +184,15 @@ export class PostSchedulesService {
   async update(id: string, userId: string, dto: UpdatePostScheduleDto): Promise<PostSchedule> {
     const schedule = await this.findOwned(id, userId);
     this.assertEditable(schedule);
-    if (dto.socialAccountId) await this.assertAccount(schedule.brandId, dto.socialAccountId);
+    const account = dto.socialAccountId
+      ? await this.assertAccount(schedule.brandId, dto.socialAccountId)
+      : schedule.socialAccount;
+    // hanya saat waktunya diatur, atau jadwal aktif dipindah ke akun lain
+    const movesActiveSchedule =
+      schedule.status === PostScheduleStatus.SCHEDULED && account.id !== schedule.socialAccountId;
+    if (dto.scheduledAt || movesActiveSchedule) {
+      await this.assertCanSchedule(account.platform, userId);
+    }
     await this.assertMedia(schedule.brandId, dto.mediaAssetIds);
     this.assertSingleCaptionSource(dto);
 
@@ -219,6 +230,7 @@ export class PostSchedulesService {
   async schedule(id: string, userId: string, dto: SchedulePostDto): Promise<PostSchedule> {
     const schedule = await this.findOwned(id, userId);
     this.assertEditable(schedule);
+    await this.assertCanSchedule(schedule.socialAccount.platform, userId);
     await this.scheduleRepository.update(id, {
       scheduledAt: this.parseSchedule(dto.scheduledAt),
       status: PostScheduleStatus.SCHEDULED,
@@ -385,7 +397,13 @@ export class PostSchedulesService {
     );
   }
 
-  private async assertAccount(brandId: string, socialAccountId: string): Promise<void> {
+  private async assertCanSchedule(platform: Platform, userId: string): Promise<void> {
+    if (platform === Platform.THREADS) {
+      await this.featureFlags.assertEnabled('threads_scheduling', userId);
+    }
+  }
+
+  private async assertAccount(brandId: string, socialAccountId: string): Promise<SocialAccount> {
     const account = await this.accountRepository.findOne({
       where: { id: socialAccountId, brandId },
     });
@@ -395,6 +413,7 @@ export class PostSchedulesService {
     if (account.status !== SocialAccountStatus.CONNECTED) {
       throw new BadRequestException(`Akun ${account.accountName} belum terhubung (${account.status})`);
     }
+    return account;
   }
 
   private async assertMedia(brandId: string, mediaAssetIds?: string[]): Promise<void> {

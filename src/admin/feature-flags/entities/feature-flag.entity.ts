@@ -2,8 +2,8 @@ import { Column, Entity, Index } from 'typeorm';
 import { AuditedEntity } from '../../../common/entities/base.entity.js';
 import { FeatureFlagState } from '../../../common/enums.js';
 
-// Feature flag untuk rollout bertahap. Dibaca app lewat /admin/feature-flags/public
-// (atau endpoint evaluate per key). Kill switch = set state=OFF.
+// Feature flag untuk rollout bertahap. Hanya key di app-features.ts yang memengaruhi
+// aplikasi. Kill switch = set state=OFF.
 @Entity({ name: 'feature_flags' })
 export class FeatureFlag extends AuditedEntity {
   @Index({ unique: true, where: '"deleted_at" IS NULL' })
@@ -23,7 +23,7 @@ export class FeatureFlag extends AuditedEntity {
   @Column({ name: 'rollout_percent', type: 'int', default: 0 })
   rolloutPercent: number;
 
-  // audience override, mis. { "brands": ["uuid1","uuid2"], "emails": ["x@y"] }
+  // belum dievaluasi; rencana audience override, mis. { "brands": ["uuid1","uuid2"], "emails": ["x@y"] }
   @Column({ type: 'jsonb', default: () => "'{}'::jsonb" })
   audience: Record<string, unknown>;
 

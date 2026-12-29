@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import { IsString, IsUUID } from 'class-validator';
 import type { Response } from 'express';
+import { RequireFeature } from '../admin/feature-flags/feature.guard.js';
 import type { AuthUser } from '../common/decorators/current-user.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { DesignHistoryQueryDto } from './dto/design-history-query.dto.js';
@@ -17,6 +18,7 @@ class SaveToLibraryDto {
 export class GeneratorController {
   constructor(private readonly generatorService: GeneratorService) {}
 
+  @RequireFeature('ai_image_generation')
   @Post()
   generate(@CurrentUser() user: AuthUser, @Body() dto: GenerateDesignDto) {
     return this.generatorService.generate(user.id, dto);
