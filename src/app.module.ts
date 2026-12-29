@@ -28,6 +28,7 @@ import { SystemSettingsModule } from './admin/system-settings/system-settings.mo
 import { MonitoringModule } from './admin/monitoring/monitoring.module.js';
 import { CanvaModule } from './canva/canva.module.js';
 import { GeminiModule } from './gemini/gemini.module.js';
+import { ChatModule } from './chat/chat.module.js';
 import { GeneratorModule } from './generator/generator.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { InternalModule } from './internal/internal.module.js';
@@ -89,6 +90,9 @@ import { InternalModule } from './internal/internal.module.js';
         NINEROUTER_BASE_URL: Joi.string().uri().allow('').optional(),
         NINEROUTER_API_KEY: Joi.string().allow('').optional(),
         NINEROUTER_MODEL: Joi.string().allow('').optional(),
+        // vibr-ai-agent (chatbot). Kosong = chatbot nonaktif.
+        VIBR_AI_BASE_URL: Joi.string().uri().allow('').optional(),
+        VIBR_AI_INTERNAL_API_KEY: Joi.string().allow('').optional(),
         FRONTEND_URL: Joi.string().uri().default('http://localhost:5173'),
 
         // Storage S3-compatible (Supabase/R2/MinIO) untuk media upload
@@ -195,6 +199,7 @@ import { InternalModule } from './internal/internal.module.js';
     MonitoringModule,
     CanvaModule,
     GeminiModule,
+    ChatModule,
     GeneratorModule,
     StorageModule,
     InternalModule,

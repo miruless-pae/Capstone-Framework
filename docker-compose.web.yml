@@ -14,6 +14,8 @@ services:
       NINEROUTER_BASE_URL: http://ninerouter:20128/v1
       NINEROUTER_API_KEY: ${NINEROUTER_API_KEY:-}
       NINEROUTER_MODEL: ${NINEROUTER_MODEL:-}
+      VIBR_AI_BASE_URL: http://ai-agent:8000
+      VIBR_AI_INTERNAL_API_KEY: ${VIBR_AI_INTERNAL_API_KEY:?isi di .env, lihat docs/DEPLOY-AI-AGENT.md}
 
   # Gateway AI untuk api. Port hanya di localhost VPS; dashboard dibuka lewat
   # SSH tunnel (docs/DEPLOY-9ROUTER.md). Jangan tambahkan ke nginx.
@@ -33,6 +35,63 @@ services:
       - "127.0.0.1:20128:20128"
     volumes:
       - ninerouter-data:/app/data
+    networks:
+      - backend
+
+  # Chatbot (repo vibr-ai-agent, di-clone sejajar). Hanya dipanggil oleh api.
+  ai-agent:
+    build:
+      context: ../vibr-ai-agent
+      # torch versi CPU: versi default dari PyPI membawa pustaka CUDA beberapa GB.
+      # Model embedding diunduh saat build supaya container tidak butuh Hugging Face.
+      dockerfile_inline: |
+        FROM python:3.13-slim
+        WORKDIR /app
+        ENV PYTHONUNBUFFERED=1 HF_HOME=/opt/hf
+        COPY requirements.txt .
+        RUN pip install --no-cache-dir torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+        RUN pip install --no-cache-dir -r requirements.txt
+        RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/multilingual-e5-small')"
+        ENV HF_HUB_OFFLINE=1
+        COPY app app
+        COPY scripts scripts
+        COPY knowledge_base knowledge_base
+        USER nobody
+        CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    container_name: vibr-ai-agent
+    restart: unless-stopped
+    mem_limit: 1500m # kalau bocor, yang mati container ini, bukan seluruh VPS
+    depends_on:
+      ai-agent-db:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      NINE_ROUTER_BASE_URL: http://ninerouter:20128/v1
+      NINE_ROUTER_API_KEY: ${NINEROUTER_API_KEY:-}
+      LLM_MODEL: ${NINEROUTER_MODEL:-}
+      LLM_TIMEOUT: 75 # di bawah batas 85 detik milik api
+      DATABASE_URL: postgresql://postgres:${AI_AGENT_DB_PASSWORD:?isi di .env, lihat docs/DEPLOY-AI-AGENT.md}@ai-agent-db:5432/vibr_ai
+      INTERNAL_API_KEY: ${VIBR_AI_INTERNAL_API_KEY:?isi di .env, lihat docs/DEPLOY-AI-AGENT.md}
+    networks:
+      - backend
+
+  # Terpisah dari vibr-db karena butuh ekstensi pgvector. schema.sql hanya
+  # dijalankan otomatis saat volume masih kosong.
+  ai-agent-db:
+    image: pgvector/pgvector:pg16
+    container_name: vibr-ai-agent-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${AI_AGENT_DB_PASSWORD:?isi di .env, lihat docs/DEPLOY-AI-AGENT.md}
+      POSTGRES_DB: vibr_ai
+    volumes:
+      - ai-agent-pgdata:/var/lib/postgresql/data
+      - ../vibr-ai-agent/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d vibr_ai"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     networks:
       - backend
 
@@ -66,3 +125,4 @@ services:
 
 volumes:
   ninerouter-data:
+  ai-agent-pgdata:

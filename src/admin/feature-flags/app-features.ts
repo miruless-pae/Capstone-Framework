@@ -15,6 +15,10 @@ export const APP_FEATURES = {
     label: 'Pembuatan caption AI',
     description: 'Membuat caption dengan AI, dari teks maupun gambar.',
   },
+  ai_chat: {
+    label: 'Asisten AI',
+    description: 'Mengirim pesan ke chatbot. Riwayat percakapan tetap bisa dibuka.',
+  },
   remove_background: {
     label: 'Hapus background',
     description: 'Menghapus background gambar.',
