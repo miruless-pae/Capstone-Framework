@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  BadRequestException,
   GatewayTimeoutException,
   Injectable,
   Logger,
@@ -22,6 +23,7 @@ interface AgentMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  image?: string | null;
   created_at: string;
 }
 
@@ -38,12 +40,16 @@ export class ChatService {
     this.apiKey = config.get<string>('VIBR_AI_INTERNAL_API_KEY') ?? '';
   }
 
-  async send(userId: string, dto: SendChatMessageDto) {
+  async send(userId: string, dto: SendChatMessageDto, image?: Buffer) {
     const data = await this.call<{ conversation_id: string; reply: string }>(
       userId,
       'POST',
       '/chat/',
-      { message: dto.message, conversation_id: dto.conversationId ?? null },
+      {
+        message: dto.message,
+        conversation_id: dto.conversationId ?? null,
+        ...(image ? { image: this.toDataUrl(image) } : {}),
+      },
     );
     return { conversationId: data.conversation_id, reply: data.reply };
   }
@@ -72,6 +78,7 @@ export class ChatService {
       id: item.id,
       role: item.role,
       content: item.content,
+      image: item.image ?? null, // data URL
       createdAt: item.created_at,
     }));
   }
@@ -79,6 +86,19 @@ export class ChatService {
   async deleteConversation(userId: string, conversationId: string) {
     await this.call(userId, 'DELETE', `/chat/conversations/${conversationId}`);
     return { message: 'Percakapan dihapus' };
+  }
+
+  // Jenis gambar dibaca dari isi file, bukan dari Content-Type kiriman klien.
+  private toDataUrl(image: Buffer): string {
+    const isPng = image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
+    const isJpeg = image.subarray(0, 3).toString('hex') === 'ffd8ff';
+    const isWebp =
+      image.toString('latin1', 0, 4) === 'RIFF' && image.toString('latin1', 8, 12) === 'WEBP';
+    const type = isPng ? 'png' : isJpeg ? 'jpeg' : isWebp ? 'webp' : null;
+    if (!type) {
+      throw new BadRequestException('Format gambar harus JPG, PNG, atau WebP.');
+    }
+    return `data:image/${type};base64,${image.toString('base64')}`;
   }
 
   private async call<T>(userId: string, method: Method, path: string, body?: unknown): Promise<T> {

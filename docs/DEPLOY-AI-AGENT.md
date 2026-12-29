@@ -79,9 +79,14 @@ Harus `200` dengan jawaban tentang Vibr. Kalau gagal:
 ```bash
 cd ~/vibr-ai-agent && git pull
 cd ~/Capstone-Framework
+for f in ../vibr-ai-agent/migrations/*.sql; do
+  docker compose exec -T ai-agent-db psql -v ON_ERROR_STOP=1 -U postgres -d vibr_ai < "$f"
+done
 docker compose build ai-agent && docker compose up -d ai-agent
 docker compose exec ai-agent python -m scripts.ingest_knowledge
 ```
 
+Migrasi aman dijalankan berulang dan harus selesai sebelum agent versi baru jalan.
+Perbarui agent dulu, baru `api`.
 Dokumen yang dihapus dari `knowledge_base/` tidak ikut terhapus dari database.
-Perubahan `schema.sql` juga harus dijalankan manual pada database yang sudah ada.
+Perubahan `schema.sql` harus disertai file di `migrations/` untuk database yang sudah ada.

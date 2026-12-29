@@ -52,6 +52,19 @@ describe('ChatService', () => {
     });
   });
 
+  it('mengirim gambar sebagai data URL sesuai isi file', async () => {
+    reply = { status: 200, body: { conversation_id: CONVERSATION_ID, reply: 'ok' } };
+    const png = Buffer.from('89504e470d0a1a0a00', 'hex');
+    await service.send('user-1', { message: 'x' }, png);
+    expect(request.body.image).toBe(`data:image/png;base64,${png.toString('base64')}`);
+  });
+
+  it('menolak file yang bukan gambar', async () => {
+    await expect(
+      service.send('user-1', { message: 'x' }, Buffer.from('<svg/>')),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
   it('mengubah riwayat ke camelCase', async () => {
     reply = {
       status: 200,

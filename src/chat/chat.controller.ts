@@ -8,12 +8,18 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import 'multer';
 import { RequireFeature } from '../admin/feature-flags/feature.guard.js';
 import type { AuthUser } from '../common/decorators/current-user.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { ChatService } from './chat.service.js';
 import { SendChatMessageDto } from './dto/chat.dto.js';
+
+const MAX_CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
 
 @Controller('chat')
 export class ChatController {
@@ -22,8 +28,14 @@ export class ChatController {
   @RequireFeature('ai_chat')
   @Post()
   @HttpCode(HttpStatus.OK)
-  send(@CurrentUser() user: AuthUser, @Body() dto: SendChatMessageDto) {
-    return this.chatService.send(user.id, dto);
+  // JSON biasa, atau multipart/form-data kalau menyertakan gambar
+  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: MAX_CHAT_IMAGE_BYTES } }))
+  send(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SendChatMessageDto,
+    @UploadedFile() image?: Express.Multer.File,
+  ) {
+    return this.chatService.send(user.id, dto, image?.buffer);
   }
 
   @Get('conversations')
