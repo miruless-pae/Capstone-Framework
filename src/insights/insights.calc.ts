@@ -113,3 +113,50 @@ export function formatBestTime(slot: { weekday: number; hour: number }): {
   const hour12 = slot.hour % 12 === 0 ? 12 : slot.hour % 12;
   return { weekday: WEEKDAYS[slot.weekday], label: `${hour12}:00 ${suffix}` };
 }
+
+// ---------- layar Wawasan di aplikasi ----------
+
+export interface PostSnapshot {
+  publishedPostId: string;
+  snapshotDate: string; // YYYY-MM-DD
+  impressions: number;
+  reach: number;
+  engagement: number;
+}
+
+export interface PerformanceTotals {
+  views: number;
+  interactions: number;
+  // null = platform tidak memberi datanya (bukan nol)
+  engagementRate: number | null;
+  avgReachPerPost: number | null;
+}
+
+export function performanceTotals(latest: PostSnapshot[]): PerformanceTotals {
+  const viewed = latest.filter((row) => row.impressions > 0);
+  const reached = latest.filter((row) => row.reach > 0);
+  const sum = (rows: PostSnapshot[], key: 'impressions' | 'reach' | 'engagement') =>
+    rows.reduce((total, row) => total + row[key], 0);
+  return {
+    views: sum(latest, 'impressions'),
+    interactions: sum(latest, 'engagement'),
+    engagementRate: viewed.length
+      ? engagementRate(sum(viewed, 'engagement'), sum(viewed, 'impressions'))
+      : null,
+    avgReachPerPost: reached.length ? Math.round(sum(reached, 'reach') / reached.length) : null,
+  };
+}
+
+// Total kumulatif per tanggal: posting yang tidak punya snapshot pada suatu tanggal memakai
+// snapshot terakhir sebelumnya, supaya grafiknya tidak turun palsu.
+export function performanceSeries(rows: PostSnapshot[]): (PerformanceTotals & { date: string })[] {
+  const latest = new Map<string, PostSnapshot>();
+  const byDate = new Map<string, PostSnapshot[]>();
+  for (const row of rows) {
+    byDate.set(row.snapshotDate, [...(byDate.get(row.snapshotDate) ?? []), row]);
+  }
+  return [...byDate.keys()].sort().map((date) => {
+    for (const row of byDate.get(date)!) latest.set(row.publishedPostId, row);
+    return { date, ...performanceTotals([...latest.values()]) };
+  });
+}

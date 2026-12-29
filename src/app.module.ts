@@ -90,6 +90,8 @@ import { InternalModule } from './internal/internal.module.js';
         NINEROUTER_BASE_URL: Joi.string().uri().allow('').optional(),
         NINEROUTER_API_KEY: Joi.string().allow('').optional(),
         NINEROUTER_MODEL: Joi.string().allow('').optional(),
+        // Model gambar (Buat Gambar + Hapus BG). Kosong = kedua fitur itu nonaktif.
+        NINEROUTER_IMAGE_MODEL: Joi.string().allow('').optional(),
         // vibr-ai-agent (chatbot). Kosong = chatbot nonaktif.
         VIBR_AI_BASE_URL: Joi.string().uri().allow('').optional(),
         VIBR_AI_INTERNAL_API_KEY: Joi.string().allow('').optional(),
@@ -116,6 +118,11 @@ import { InternalModule } from './internal/internal.module.js';
         THREADS_APP_ID: Joi.string().allow('').optional(),
         THREADS_APP_SECRET: Joi.string().allow('').optional(),
         THREADS_REDIRECT_URI: Joi.string().uri().allow('').optional(),
+        // Izin tambahan, dipisah koma (lihat threads.provider.ts)
+        THREADS_EXTRA_SCOPES: Joi.string().allow('').optional(),
+
+        // Seberapa sering statistik dan komentar ditarik dari platform (default 6 jam)
+        INSIGHTS_SYNC_INTERVAL_MS: Joi.number().min(600000).default(21600000),
 
         // Switch publisher real vs mock
         USE_MOCK_PUBLISHER: Joi.boolean().default(false),

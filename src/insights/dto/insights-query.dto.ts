@@ -1,5 +1,22 @@
+import { Type } from 'class-transformer';
 import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
-import { Platform } from '../../common/enums.js';
+import { Platform, PostType } from '../../common/enums.js';
+
+// Layar Wawasan di aplikasi
+export class PerformanceQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsIn([7, 14, 30, 60, 90])
+  days?: number;
+
+  @IsOptional()
+  @IsEnum(Platform)
+  platform?: Platform;
+
+  @IsOptional()
+  @IsEnum(PostType)
+  postType?: PostType;
+}
 
 export class OverviewQueryDto {
   // chip "All / Instagram / Facebook / Threads"

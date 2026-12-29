@@ -31,12 +31,14 @@ export class GeminiService {
   private readonly logger = new Logger(GeminiService.name);
   private readonly baseUrl: string;
   private readonly apiKey: string;
-  private readonly modelName: string;
+  readonly modelName: string;
+  private readonly imageModel: string;
 
   constructor(config: ConfigService) {
     this.baseUrl = (config.get<string>('NINEROUTER_BASE_URL') ?? '').replace(/\/+$/, '');
     this.apiKey = config.get<string>('NINEROUTER_API_KEY') ?? '';
     this.modelName = config.get<string>('NINEROUTER_MODEL') ?? '';
+    this.imageModel = config.get<string>('NINEROUTER_IMAGE_MODEL') ?? '';
   }
 
   async optimizePrompt(dto: OptimizePromptDto): Promise<DesignSpec> {
@@ -209,7 +211,58 @@ Return ONLY valid JSON, no markdown fences:
     };
   }
 
-  private async completeJson<T>(messages: ChatMessage[], temperature: number): Promise<T> {
+  // Membuat gambar, atau mengedit `image` kalau diisi. Mengembalikan byte gambar apa adanya.
+  async generateImage(input: {
+    prompt: string;
+    aspectRatio?: string;
+    image?: Buffer;
+  }): Promise<Buffer> {
+    if (!this.baseUrl || !this.imageModel) {
+      throw new ServiceUnavailableException('Model gambar AI belum dikonfigurasi.');
+    }
+    let result: { b64_json?: unknown; url?: unknown } | undefined;
+    try {
+      const response = await axios.post(
+        `${this.baseUrl}/images/generations`,
+        {
+          model: this.imageModel,
+          prompt: input.prompt,
+          n: 1,
+          response_format: 'b64_json',
+          ...(input.aspectRatio ? { aspect_ratio: input.aspectRatio } : {}),
+          ...(input.image
+            ? { image: `data:image/png;base64,${input.image.toString('base64')}` }
+            : {}),
+        },
+        {
+          headers: this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {},
+          timeout: 150_000,
+          maxBodyLength: 30 * 1024 * 1024,
+        },
+      );
+      result = response.data?.data?.[0];
+    } catch (error) {
+      const err = error as {
+        message?: string;
+        code?: string;
+        response?: { status?: number; data?: { error?: { message?: string } } };
+      };
+      this.logger.error(
+        `9router gagal membuat gambar. model=${this.imageModel} status=${err?.response?.status} code=${err?.code} message=${err?.response?.data?.error?.message ?? err?.message}`,
+      );
+      throw this.handleAiError(err);
+    }
+    if (typeof result?.b64_json === 'string' && result.b64_json) {
+      return Buffer.from(result.b64_json, 'base64');
+    }
+    if (typeof result?.url === 'string' && result.url) {
+      return (await this.fetchImageBytes(result.url)).data;
+    }
+    // Biasanya karena permintaan ditolak filter keamanan model.
+    throw new BadGatewayException('AI tidak menghasilkan gambar. Coba ubah prompt atau gambarnya.');
+  }
+
+  async completeJson<T>(messages: ChatMessage[], temperature: number): Promise<T> {
     if (!this.baseUrl || !this.modelName) {
       throw new ServiceUnavailableException('Layanan AI belum dikonfigurasi.');
     }
@@ -251,7 +304,7 @@ Return ONLY valid JSON, no markdown fences:
     }
   }
 
-  private async fetchImageBytes(url: string): Promise<{
+  async fetchImageBytes(url: string): Promise<{
     data: Buffer;
     contentType: string;
   }> {

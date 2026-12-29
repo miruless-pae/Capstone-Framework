@@ -123,12 +123,6 @@ export enum AiJobStatus {
 }
 
 // Opsi layar "Create with AI". Disimpan sebagai teks di ai_jobs.input_json.
-export enum AiModel {
-  FLUX_SCHNELL = 'flux-schnell',
-  SDXL = 'sdxl',
-  POLLINATIONS = 'pollinations',
-}
-
 export enum AiStyle {
   REALISTIC = 'realistic',
   ILLUSTRATION = 'illustration',
@@ -140,4 +134,6 @@ export enum AspectRatio {
   SQUARE = '1:1',
   PORTRAIT = '4:5',
   STORY = '9:16',
+  LANDSCAPE = '5:4',
+  WIDE = '16:9',
 }

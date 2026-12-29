@@ -5,6 +5,8 @@ import {
   formatBestTime,
   latestPerPost,
   percentChange,
+  performanceSeries,
+  performanceTotals,
   seriesByDate,
   sumTotals,
 } from './insights.calc.js';
@@ -82,5 +84,36 @@ describe('insights.calc', () => {
     expect(formatBestTime({ weekday: 5, hour: 9 })).toEqual({ weekday: 'Friday', label: '9:00 AM' });
     expect(formatBestTime({ weekday: 0, hour: 0 })).toEqual({ weekday: 'Sunday', label: '12:00 AM' });
     expect(formatBestTime({ weekday: 3, hour: 15 })).toEqual({ weekday: 'Wednesday', label: '3:00 PM' });
+  });
+
+  const snap = (id: string, date: string, impressions: number, reach: number, engagement: number) => ({
+    publishedPostId: id,
+    snapshotDate: date,
+    impressions,
+    reach,
+    engagement,
+  });
+
+  it('posting tanpa data tayangan tidak merusak tingkat interaksi', () => {
+    expect(performanceTotals([snap('a', 'd', 200, 100, 20), snap('b', 'd', 0, 0, 5)])).toEqual({
+      views: 200,
+      interactions: 25,
+      engagementRate: 10,
+      avgReachPerPost: 100,
+    });
+    expect(performanceTotals([])).toMatchObject({ engagementRate: null, avgReachPerPost: null });
+  });
+
+  it('grafik kumulatif memakai snapshot terakhir saat satu hari terlewat', () => {
+    const series = performanceSeries([
+      snap('b', '2026-12-02', 50, 0, 1),
+      snap('a', '2026-12-01', 100, 0, 5),
+      snap('a', '2026-12-03', 150, 0, 6),
+    ]);
+    expect(series.map((day) => [day.date, day.views])).toEqual([
+      ['2026-12-01', 100],
+      ['2026-12-02', 150],
+      ['2026-12-03', 200],
+    ]);
   });
 });

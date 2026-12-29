@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AiJob } from './entities/ai-job.entity.js';
@@ -8,7 +8,6 @@ import { AiProvider, StoredImage } from '../ai/ai-provider.js';
 import {
   AiJobStatus,
   AiJobType,
-  AiModel,
   AiStyle,
   AspectRatio,
   MediaOrigin,
@@ -19,8 +18,8 @@ import { BrandsService } from '../brands/brands.service.js';
 // Bentuk input_json untuk job gambar
 interface ImageInput {
   prompt: string;
-  model: AiModel;
   style: AiStyle | null;
+  tone?: string | null;
   aspectRatio: AspectRatio;
   referenceAssetId: string | null;
 }
@@ -69,12 +68,12 @@ export class AiJobsService {
 
     const input: ImageInput = {
       prompt: dto.prompt,
-      model: dto.model ?? AiModel.FLUX_SCHNELL,
       style: dto.style ?? null,
+      tone: dto.tone ?? null,
       aspectRatio: dto.aspectRatio ?? AspectRatio.SQUARE,
       referenceAssetId: dto.referenceAssetId ?? null,
     };
-    return await this.enqueue(brandId, userId, AiJobType.GENERATE_IMAGE, input.model, { ...input });
+    return await this.enqueue(brandId, userId, AiJobType.GENERATE_IMAGE, { ...input });
   }
 
   // "Generate ulang": job baru dengan parameter yang sama dari job gambar sebelumnya.
@@ -87,7 +86,6 @@ export class AiJobsService {
       original.brandId,
       userId,
       AiJobType.REGENERATE_IMAGE,
-      original.model,
       { ...original.inputJson, regeneratedFrom: original.id },
     );
   }
@@ -95,7 +93,7 @@ export class AiJobsService {
   async removeBackground(brandId: string, userId: string, dto: RemoveBackgroundDto): Promise<AiJob> {
     await this.brandsService.findOwned(brandId, userId);
     await this.assertAsset(brandId, dto.mediaAssetId, 'Media');
-    return await this.enqueue(brandId, userId, AiJobType.REMOVE_BACKGROUND, null, {
+    return await this.enqueue(brandId, userId, AiJobType.REMOVE_BACKGROUND, {
       mediaAssetId: dto.mediaAssetId,
     });
   }
@@ -106,14 +104,12 @@ export class AiJobsService {
     brandId: string,
     userId: string,
     jobType: AiJobType,
-    model: string | null,
     inputJson: Record<string, unknown>,
   ): Promise<AiJob> {
     const job = await this.jobRepository.save(
       this.jobRepository.create({
         brandId,
         jobType,
-        model,
         status: AiJobStatus.PENDING,
         inputJson,
         createdBy: userId,
@@ -139,6 +135,7 @@ export class AiJobsService {
           id: job.inputJson.mediaAssetId as string,
         });
         image = await this.aiProvider.removeBackground({
+          brandId: job.brandId,
           sourceStorageKey: source.storageKey,
           filename: source.filename,
         });
@@ -149,10 +146,10 @@ export class AiJobsService {
           ? await this.mediaRepository.findOneBy({ id: input.referenceAssetId })
           : null;
         image = await this.aiProvider.generateImage({
+          brandId: job.brandId,
           prompt: input.prompt,
-          model: input.model,
           style: input.style,
-          toneOfVoice: job.brand.toneOfVoice,
+          toneOfVoice: input.tone ?? job.brand.toneOfVoice,
           aspectRatio: input.aspectRatio,
           referenceStorageKey: reference?.storageKey ?? null,
         });
@@ -184,7 +181,10 @@ export class AiJobsService {
       this.logger.error(`AI job ${id} gagal`, error as Error);
       await this.jobRepository.update(id, {
         status: AiJobStatus.FAILED,
-        outputJson: { error: error instanceof Error ? error.message : 'Unknown error' },
+        // Pesan ini tampil di aplikasi, jadi detail error internal cukup di log.
+        outputJson: {
+          error: error instanceof HttpException ? error.message : 'Gambar gagal diproses. Coba lagi.',
+        },
       });
     }
   }

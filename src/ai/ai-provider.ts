@@ -1,4 +1,4 @@
-import { AiModel, AiStyle, AspectRatio, CommentLabelType } from '../common/enums.js';
+import { AiStyle, AspectRatio, CommentLabelType } from '../common/enums.js';
 
 // Gambar hasil AI yang SUDAH tersimpan di object storage. Provider yang sungguhan bertugas
 // mengunggah hasilnya ke storage lalu mengembalikan metadatanya; database hanya menyimpan itu.
@@ -12,8 +12,8 @@ export interface StoredImage {
 }
 
 export interface ImageRequest {
+  brandId: string;
   prompt: string;
-  model: AiModel;
   style: AiStyle | null;
   toneOfVoice: string | null;
   aspectRatio: AspectRatio;
@@ -21,6 +21,7 @@ export interface ImageRequest {
 }
 
 export interface BackgroundRemovalRequest {
+  brandId: string;
   sourceStorageKey: string;
   filename: string;
 }
@@ -44,11 +45,11 @@ export interface CommentClassification {
   model: string;
 }
 
-// Titik sambung ke layanan AI sungguhan (FLUX Schnell, SDXL, Pollinations, LLM untuk caption
-// dan sentimen). Ganti implementasinya di AiProviderModule tanpa mengubah service/controller.
+// Titik sambung ke layanan AI (gambar, hapus background, caption, sentimen). Ganti implementasinya di AiProviderModule tanpa mengubah service/controller.
 export abstract class AiProvider {
   abstract generateImage(request: ImageRequest): Promise<StoredImage>;
   abstract removeBackground(request: BackgroundRemovalRequest): Promise<StoredImage>;
   abstract generateCaption(request: CaptionRequest): Promise<GeneratedText>;
-  abstract classifyComment(message: string): Promise<CommentClassification>;
+  // Urutan hasil = urutan masukan; null = tidak berhasil dilabeli.
+  abstract classifyComments(messages: string[]): Promise<(CommentClassification | null)[]>;
 }

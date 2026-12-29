@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common';
+import { GeminiModule } from '../gemini/gemini.module.js';
+import { StorageModule } from '../storage/storage.module.js';
 import { AiProvider } from './ai-provider.js';
-import { MockAiProvider } from './mock-ai.provider.js';
+import { NineRouterAiProvider } from './nine-router-ai.provider.js';
 
-// Satu tempat untuk menukar provider AI. Dipakai oleh ai-jobs, captions, dan comments.
+// Satu tempat untuk menukar provider AI. Dipakai oleh ai-jobs, captions, comments, dan insights.
 @Module({
-  providers: [
-    // GANTI useClass dengan provider AI sungguhan saat sudah siap
-    { provide: AiProvider, useClass: MockAiProvider },
-  ],
+  imports: [GeminiModule, StorageModule],
+  providers: [{ provide: AiProvider, useClass: NineRouterAiProvider }],
   exports: [AiProvider],
 })
 export class AiProviderModule {}

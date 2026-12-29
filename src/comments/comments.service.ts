@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Comment } from './entities/comment.entity.js';
@@ -7,7 +7,9 @@ import { CommentReply } from './entities/comment-reply.entity.js';
 import { AiJob } from '../ai-jobs/entities/ai-job.entity.js';
 import { ListCommentsQueryDto, ReplyCommentDto } from './dto/comment.dto.js';
 import { AiProvider } from '../ai/ai-provider.js';
-import { AiJobStatus, AiJobType, CommentLabelType } from '../common/enums.js';
+import { OauthTokensService } from '../oauth-tokens/oauth-tokens.service.js';
+import { PlatformDataClient } from '../platform-data/platform-data.client.js';
+import { AiJobStatus, AiJobType, CommentLabelType, providerOf } from '../common/enums.js';
 import { BrandsService } from '../brands/brands.service.js';
 
 const INBOX_LIMIT = 100;
@@ -27,6 +29,8 @@ export class CommentsService {
     private readonly jobRepository: Repository<AiJob>,
     private readonly brandsService: BrandsService,
     private readonly aiProvider: AiProvider,
+    private readonly oauthTokens: OauthTokensService,
+    private readonly platformData: PlatformDataClient,
   ) {}
 
   // Query dasar untuk menghitung: semua komentar milik satu brand
@@ -119,13 +123,23 @@ export class CommentsService {
 
   // Dialog "Reply dialog". Membalas otomatis menandai komentar selesai.
   async reply(id: string, userId: string, dto: ReplyCommentDto): Promise<CommentReply> {
-    await this.findOwned(id, userId);
-
-    // TODO: kirim balasan ke API platform lebih dulu, lalu isi platformReplyId dari hasilnya.
+    const comment = await this.findOwned(id, userId);
+    const account = comment.publishedPost.schedule.socialAccount;
+    const token = await this.oauthTokens.getDecrypted(providerOf(account.platform), account.id);
+    if (!token || (token.expiredAt && token.expiredAt.getTime() <= Date.now())) {
+      throw new ForbiddenException('Koneksi akun sudah berakhir. Hubungkan ulang akunnya di Profil.');
+    }
+    // Dikirim ke platform lebih dulu; kalau gagal, tidak ada yang dicatat sebagai terkirim.
+    const platformReplyId = await this.platformData.replyToComment(
+      { platform: account.platform, accountId: account.accountId, accessToken: token.accessToken },
+      comment.platformCommentId,
+      dto.replyText,
+    );
     const reply = await this.replyRepository.save(
       this.replyRepository.create({
         commentId: id,
         replyText: dto.replyText,
+        platformReplyId,
         repliedAt: new Date(),
         createdBy: userId,
         updatedBy: userId,
@@ -153,7 +167,8 @@ export class CommentsService {
     );
 
     try {
-      const result = await this.aiProvider.classifyComment(comment.message);
+      const [result] = await this.aiProvider.classifyComments([comment.message]);
+      if (!result) throw new BadGatewayException('Layanan AI gagal menganalisis komentar');
       const existing = await this.labelRepository.findOneBy({ commentId: id });
       const values = {
         label: result.label,
@@ -217,6 +232,7 @@ export class CommentsService {
       .createQueryBuilder('comment')
       .innerJoinAndSelect('comment.publishedPost', 'post')
       .innerJoinAndSelect('post.schedule', 'schedule')
+      .innerJoinAndSelect('schedule.socialAccount', 'account')
       .innerJoin('schedule.brand', 'brand')
       .where('comment.id = :id', { id })
       .andWhere('brand.userId = :userId', { userId })

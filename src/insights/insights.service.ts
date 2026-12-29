@@ -1,13 +1,18 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { In, MoreThanOrEqual, Repository, SelectQueryBuilder } from 'typeorm';
 import { AnalyticsSnapshot } from './entities/analytics-snapshot.entity.js';
-import { OverviewQueryDto } from './dto/insights-query.dto.js';
+import { PublishedPost } from '../published-posts/entities/published-post.entity.js';
+import { InsightsSyncService } from './insights-sync.service.js';
+import { OverviewQueryDto, PerformanceQueryDto } from './dto/insights-query.dto.js';
 import {
   bestPostTime,
   formatBestTime,
+  engagementRate,
   latestPerPost,
   percentChange,
+  performanceSeries,
+  performanceTotals,
   PostSample,
   seriesByDate,
   sumTotals,
@@ -30,8 +35,65 @@ export class InsightsService {
   constructor(
     @InjectRepository(AnalyticsSnapshot)
     private readonly snapshotRepository: Repository<AnalyticsSnapshot>,
+    @InjectRepository(PublishedPost)
+    private readonly postRepository: Repository<PublishedPost>,
     private readonly brandsService: BrandsService,
+    private readonly insightsSync: InsightsSyncService,
   ) {}
+
+  // Layar Wawasan: hanya posting yang TAYANG dalam `days` hari terakhir.
+  async performance(brandId: string, userId: string, query: PerformanceQueryDto) {
+    await this.brandsService.findOwned(brandId, userId);
+    const days = query.days ?? 7;
+    const posts = await this.postRepository.find({
+      where: {
+        publishedAt: MoreThanOrEqual(addDays(new Date(), -days)),
+        schedule: {
+          brandId,
+          ...(query.postType ? { postType: query.postType } : {}),
+          ...(query.platform ? { socialAccount: { platform: query.platform } } : {}),
+        },
+      },
+      relations: { schedule: { socialAccount: true } },
+    });
+    const snapshots = posts.length
+      ? await this.snapshotRepository.find({
+          where: { publishedPostId: In(posts.map((post) => post.id)) },
+        })
+      : [];
+    const latest = latestPerPost(snapshots);
+    const byPost = new Map(latest.map((row) => [row.publishedPostId, row]));
+
+    const topPosts = posts
+      .flatMap((post) => {
+        const row = byPost.get(post.id);
+        if (!row || row.engagement === 0) return [];
+        return [
+          {
+            id: post.id,
+            title: post.schedule.title,
+            platform: post.schedule.socialAccount.platform,
+            postType: post.schedule.postType,
+            publishedAt: post.publishedAt,
+            interactions: row.engagement,
+            engagementRate:
+              row.impressions > 0 ? engagementRate(row.engagement, row.impressions) : null,
+          },
+        ];
+      })
+      .sort((a, b) => b.interactions - a.interactions)
+      .slice(0, 5);
+
+    return {
+      days,
+      postCount: posts.length,
+      trackedCount: latest.length,
+      totals: performanceTotals(latest),
+      series: performanceSeries(snapshots),
+      topPosts,
+      sync: this.insightsSync.stateOf(brandId),
+    };
+  }
 
   // snapshot milik satu brand (snapshot -> published_post -> schedule -> social_account),
   // opsional dibatasi ke satu platform dan satu rentang tanggal.

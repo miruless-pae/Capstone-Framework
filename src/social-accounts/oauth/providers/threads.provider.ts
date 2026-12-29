@@ -46,6 +46,9 @@ interface ThreadsMeResponse {
   name?: string;
 }
 
+// Izin tambahan untuk Wawasan dan balas komentar (threads_manage_insights, threads_read_replies,
+// threads_manage_replies) diisi lewat THREADS_EXTRA_SCOPES setelah diaktifkan di dashboard Meta;
+// meminta izin yang belum aktif membuat login Threads gagal.
 const THREADS_SCOPES = ['threads_basic', 'threads_content_publish'];
 const THREADS_AUTH_HOST = 'https://threads.net';
 const THREADS_GRAPH_HOST = 'https://graph.threads.net';
@@ -60,6 +63,7 @@ export class ThreadsOAuthProvider implements SocialOAuthProvider, OnModuleInit {
   private readonly appId: string;
   private readonly appSecret: string;
   private readonly redirectUri: string;
+  private readonly scopes: string[];
   private readonly configured: boolean;
 
   constructor(
@@ -69,6 +73,11 @@ export class ThreadsOAuthProvider implements SocialOAuthProvider, OnModuleInit {
     this.appId = config.get<string>('THREADS_APP_ID') ?? '';
     this.appSecret = config.get<string>('THREADS_APP_SECRET') ?? '';
     this.redirectUri = config.get<string>('THREADS_REDIRECT_URI') ?? '';
+    const extra = (config.get<string>('THREADS_EXTRA_SCOPES') ?? '')
+      .split(',')
+      .map((scope) => scope.trim())
+      .filter(Boolean);
+    this.scopes = [...new Set([...THREADS_SCOPES, ...extra])];
     this.configured = !!(this.appId && this.appSecret && this.redirectUri);
   }
 
@@ -89,7 +98,7 @@ export class ThreadsOAuthProvider implements SocialOAuthProvider, OnModuleInit {
       client_id: this.appId,
       redirect_uri: this.redirectUri,
       state: input.state,
-      scope: THREADS_SCOPES.join(','),
+      scope: this.scopes.join(','),
       response_type: 'code',
     });
     return `${THREADS_AUTH_HOST}/oauth/authorize?${params.toString()}`;

@@ -53,12 +53,26 @@ Isi di `.env` (ganti barisnya kalau sudah ada):
 ```
 NINEROUTER_API_KEY=<key dari dashboard>
 NINEROUTER_MODEL=<ID model atau nama combo>
+NINEROUTER_IMAGE_MODEL=<ID model gambar, untuk Buat Gambar dan Hapus BG>
 ```
 
 ```bash
 docker compose up -d --build api
 docker compose restart nginx
 ```
+
+Daftar model gambar yang tersedia (jalankan setelah API menyala, lalu ulangi dua
+perintah di atas kalau `NINEROUTER_IMAGE_MODEL` baru diisi):
+
+```bash
+docker compose exec api node -e '
+const e = process.env;
+fetch(e.NINEROUTER_BASE_URL + "/models/image", { headers: { authorization: "Bearer " + e.NINEROUTER_API_KEY } })
+  .then((r) => r.json()).then((j) => console.log((j.data ?? []).map((m) => m.id).join("\n")))'
+```
+
+Pilih model Gemini, misalnya `gemini/gemini-2.5-flash-image`. Modelnya harus bisa
+mengedit gambar, karena Hapus BG mengirim foto pengguna.
 
 ## 5. Periksa
 
