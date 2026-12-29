@@ -88,6 +88,18 @@ export class ChatService {
     return { message: 'Percakapan dihapus' };
   }
 
+  // Dipakai saat akun dihapus.
+  async deleteAllConversations(userId: string): Promise<void> {
+    if (!this.baseUrl || !this.apiKey) return; // asisten tidak dipasang, tidak ada riwayat
+    for (const { id } of await this.listConversations(userId)) {
+      try {
+        await this.deleteConversation(userId, id);
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) throw error;
+      }
+    }
+  }
+
   // Jenis gambar dibaca dari isi file, bukan dari Content-Type kiriman klien.
   private toDataUrl(image: Buffer): string {
     const isPng = image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';

@@ -33,7 +33,7 @@ export class DashboardService {
     const now = new Date();
     const todayKey = dateKeyInTimeZone(now, timezone);
 
-    const [scheduled, publishedThisWeek, needReply, nearby] = await Promise.all([
+    const [scheduled, publishedThisWeek, needReply, newComments, nearby] = await Promise.all([
       this.scheduleRepository.count({ where: { brandId, status: PostScheduleStatus.SCHEDULED } }),
       this.scheduleRepository.count({
         where: {
@@ -53,6 +53,13 @@ export class DashboardService {
         .andWhere('label.label IN (:...labels)', {
           labels: [CommentLabelType.NEGATIVE, CommentLabelType.QUESTION],
         })
+        .getCount(),
+      this.commentRepository
+        .createQueryBuilder('comment')
+        .innerJoin('comment.publishedPost', 'post')
+        .innerJoin('post.schedule', 'schedule')
+        .where('schedule.brandId = :brandId', { brandId })
+        .andWhere('comment.commentedAt >= :since', { since: addDays(now, -7) })
         .getCount(),
       // ambil +-1 hari lalu saring per tanggal lokal (beda zona waktu dengan UTC)
       this.scheduleRepository.find({
@@ -80,7 +87,7 @@ export class DashboardService {
         day: 'numeric',
       }).format(now),
       brand: { id: brand.id, name: brand.name, logoUrl: logo ? (logo.thumbnailUrl ?? logo.url) : null },
-      stats: { scheduled, publishedThisWeek, needReply },
+      stats: { scheduled, publishedThisWeek, needReply, newComments },
       todaySchedule,
       // "Tools Choices"
       tools: [AiJobType.GENERATE_IMAGE, AiJobType.REMOVE_BACKGROUND, AiJobType.CAPTION],

@@ -13,7 +13,7 @@ export class User extends AppBaseEntity {
   @Column({ type: 'varchar', length: 100 })
   name: string;
 
-  // unique tanpa syarat deleted_at: email akun yang sudah dihapus tidak dipakai ulang
+  // unique tanpa syarat deleted_at: email akun yang di-soft-delete (data lama) tidak dipakai ulang
   @Column({ type: 'varchar', length: 255, unique: true })
   email: string;
 

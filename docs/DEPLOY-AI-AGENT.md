@@ -20,7 +20,7 @@ Agent memuat model embedding di memori. Sediakan sekitar 1,5 GB memori kosong
 
 ```bash
 cd ~
-git clone https://github.com/Gezsyx/vibr-ai-agent.git
+git clone https://github.com/miruless-pae/agent-ai-mobile.git vibr-ai-agent
 ```
 
 Foldernya harus sejajar dengan `~/Capstone-Framework`.

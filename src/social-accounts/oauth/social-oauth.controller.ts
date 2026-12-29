@@ -3,6 +3,9 @@ import {
   Body,
   Controller,
   Get,
+  HttpException,
+  HttpStatus,
+  Logger,
   Param,
   ParseUUIDPipe,
   Post,
@@ -15,6 +18,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { AuthUser } from '../../common/decorators/current-user.decorator.js';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { Platform } from '../../common/enums.js';
+import { oauthResultPage } from '../../common/utils/oauth-result-page.js';
 import { SocialOAuthService } from './social-oauth.service.js';
 import { SocialOAuthProviderRegistry } from './provider-registry.js';
 
@@ -29,6 +33,8 @@ export class ImportTokenDto {
 
 @Controller('social/oauth')
 export class SocialOAuthController {
+  private readonly logger = new Logger(SocialOAuthController.name);
+
   constructor(
     private readonly oauthService: SocialOAuthService,
     private readonly registry: SocialOAuthProviderRegistry,
@@ -63,20 +69,27 @@ export class SocialOAuthController {
     @Query('error_description') errorDescription: string | undefined,
     @Res() res: Response,
   ) {
-    if (error) {
-      throw new BadRequestException(
-        `Authorization ditolak: ${errorDescription ?? error}`,
-      );
+    res.type('html');
+    try {
+      if (error) {
+        throw new BadRequestException(
+          `Authorization ditolak: ${errorDescription ?? error}`,
+        );
+      }
+      if (!code || !state) {
+        throw new BadRequestException('Parameter callback tidak lengkap');
+      }
+      await this.oauthService.handleCallback(this.parsePlatform(platform), code, state);
+      res.send(oauthResultPage(true, 'Akun sosialmu sudah tersambung ke VIBR.'));
+    } catch (failure) {
+      const known = failure instanceof HttpException;
+      if (!known) this.logger.error('Callback OAuth sosial gagal', failure as Error);
+      res
+        .status(known ? failure.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR)
+        .send(
+          oauthResultPage(false, known ? failure.message : 'Terjadi kesalahan di server. Coba lagi.'),
+        );
     }
-    if (!code || !state) {
-      throw new BadRequestException('Parameter callback tidak lengkap');
-    }
-    const { redirectUrl } = await this.oauthService.handleCallback(
-      this.parsePlatform(platform),
-      code,
-      state,
-    );
-    res.redirect(302, redirectUrl);
   }
 
   // Admin/dev fallback: import akun dari User Access Token yang dibuat manual
