@@ -11,6 +11,30 @@ services:
       NODE_ENV: production
       DB_SSL: "false" # Postgres di container tidak memakai SSL
       DB_POOL_MAX: "10" # default production hanya 1 (untuk serverless)
+      NINEROUTER_BASE_URL: http://ninerouter:20128/v1
+      NINEROUTER_API_KEY: ${NINEROUTER_API_KEY:-}
+      NINEROUTER_MODEL: ${NINEROUTER_MODEL:-}
+
+  # Gateway AI untuk api. Port hanya di localhost VPS; dashboard dibuka lewat
+  # SSH tunnel (docs/DEPLOY-9ROUTER.md). Jangan tambahkan ke nginx.
+  ninerouter:
+    image: decolua/9router:0.6.5
+    container_name: vibr-9router
+    restart: unless-stopped
+    environment:
+      DATA_DIR: /app/data
+      REQUIRE_API_KEY: "true"
+      # Tanpa ketiga nilai ini 9router memakai default yang diketahui umum
+      # (password 123456), jadi Compose sengaja gagal kalau kosong.
+      INITIAL_PASSWORD: ${NINEROUTER_INITIAL_PASSWORD:?isi di .env, lihat docs/DEPLOY-9ROUTER.md}
+      JWT_SECRET: ${NINEROUTER_JWT_SECRET:?isi di .env, lihat docs/DEPLOY-9ROUTER.md}
+      API_KEY_SECRET: ${NINEROUTER_API_KEY_SECRET:?isi di .env, lihat docs/DEPLOY-9ROUTER.md}
+    ports:
+      - "127.0.0.1:20128:20128"
+    volumes:
+      - ninerouter-data:/app/data
+    networks:
+      - backend
 
   web:
     build:
@@ -39,3 +63,6 @@ services:
     volumes:
       - ./nginx/vibr.my.id.conf:/etc/nginx/conf.d/vibr.my.id.conf:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
+
+volumes:
+  ninerouter-data:

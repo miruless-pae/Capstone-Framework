@@ -130,12 +130,14 @@ SOCIAL_TOKEN_REFRESH_ENABLED    = false
 
 FRONTEND_URL                    = https://<frontend>.vercel.app
 
-# Google / Canva / Gemini — opsional, kosongkan kalau belum dipakai
+# Google / Canva / 9router — opsional, kosongkan kalau belum dipakai
 GOOGLE_CLIENT_ID                =
 CANVA_CLIENT_ID                 =
 CANVA_CLIENT_SECRET             =
 CANVA_REDIRECT_URI              =
-GEMINI_API_KEY                  =
+NINEROUTER_BASE_URL             = https://<host-9router>/v1
+NINEROUTER_API_KEY              =
+NINEROUTER_MODEL                =
 ```
 
 Generate hex random:

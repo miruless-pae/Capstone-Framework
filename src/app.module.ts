@@ -85,9 +85,10 @@ import { InternalModule } from './internal/internal.module.js';
         // AES-256-GCM 32-byte key untuk enkripsi Canva token + continuation token. 64 hex chars.
         // Juga dipakai untuk enkripsi oauth_tokens (Meta/Threads) — WAJIB di-set kalau pakai social OAuth.
         TOKEN_ENCRYPTION_KEY: Joi.string().pattern(/^[0-9a-fA-F]{64}$/).allow('').optional(),
-        // Gemini (prompt → DesignSpec). Kosong = fitur generator AI nonaktif.
-        GEMINI_API_KEY: Joi.string().allow('').optional(),
-        GEMINI_MODEL: Joi.string().default('gemini-2.5-flash'),
+        // 9router (caption + prompt → DesignSpec). URL/model kosong = fitur AI nonaktif.
+        NINEROUTER_BASE_URL: Joi.string().uri().allow('').optional(),
+        NINEROUTER_API_KEY: Joi.string().allow('').optional(),
+        NINEROUTER_MODEL: Joi.string().allow('').optional(),
         FRONTEND_URL: Joi.string().uri().default('http://localhost:5173'),
 
         // Storage S3-compatible (Supabase/R2/MinIO) untuk media upload

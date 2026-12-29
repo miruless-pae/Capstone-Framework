@@ -5,33 +5,41 @@ import {
   Injectable,
   Logger,
   ServiceUnavailableException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import axios from 'axios';
 import { TooManyRequestsException } from '../common/exceptions/too-many-requests.exception.js';
 import { CaptionFromImageDto } from './dto/caption-from-image.dto.js';
 import { OptimizePromptDto } from './dto/optimize-prompt.dto.js';
 import { DesignSpec } from './interfaces/design-spec.interface.js';
 
+type ChatContent =
+  | string
+  | Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }>;
+
+interface ChatMessage {
+  role: 'system' | 'user';
+  content: ChatContent;
+}
+
+/**
+ * Layanan AI lewat 9router (API kompatibel OpenAI). Nama "Gemini" dan rute
+ * /gemini/* dipertahankan karena sudah dipakai aplikasi mobile yang beredar.
+ */
 @Injectable()
 export class GeminiService {
   private readonly logger = new Logger(GeminiService.name);
-  private readonly genAI: GoogleGenerativeAI;
+  private readonly baseUrl: string;
+  private readonly apiKey: string;
   private readonly modelName: string;
 
   constructor(config: ConfigService) {
-    this.genAI = new GoogleGenerativeAI(config.getOrThrow<string>('GEMINI_API_KEY'));
-    this.modelName = config.get<string>('GEMINI_MODEL') ?? 'gemini-2.5-flash';
+    this.baseUrl = (config.get<string>('NINEROUTER_BASE_URL') ?? '').replace(/\/+$/, '');
+    this.apiKey = config.get<string>('NINEROUTER_API_KEY') ?? '';
+    this.modelName = config.get<string>('NINEROUTER_MODEL') ?? '';
   }
 
   async optimizePrompt(dto: OptimizePromptDto): Promise<DesignSpec> {
-    const model = this.genAI.getGenerativeModel({
-      model: this.modelName,
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.7 },
-    });
-
     const systemPrompt = `
 You are a professional graphic designer and design strategist.
 
@@ -99,29 +107,18 @@ IMPORTANT:
 - Keep the design composition suitable for the selected orientation.
 `;
 
-    let responseText: string;
-    try {
-      const result = await model.generateContent([systemPrompt, userPrompt]);
-      responseText = result.response.text();
-    } catch (error) {
-      const err = error as { message?: string; status?: number; statusCode?: number; code?: string };
-      this.logger.error(
-        `Gemini generateContent failed. model=${this.modelName} status=${err?.status ?? err?.statusCode} code=${err?.code} message=${err?.message}`,
-      );
-      throw this.handleGeminiError(error);
-    }
-
-    let specification: DesignSpec;
-    try {
-      specification = JSON.parse(responseText) as DesignSpec;
-    } catch {
-      throw new BadGatewayException('Gemini menghasilkan JSON yang tidak valid.');
-    }
+    const specification = await this.completeJson<DesignSpec>(
+      [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      0.7,
+    );
 
     try {
       this.validateSpecification(specification);
     } catch {
-      throw new BadGatewayException('Spesifikasi desain dari Gemini tidak lengkap.');
+      throw new BadGatewayException('Spesifikasi desain dari layanan AI tidak lengkap.');
     }
 
     specification.dimensions = this.getDimensions(dto.aspectRatio, dto.orientation);
@@ -133,14 +130,6 @@ IMPORTANT:
     hashtags: string[];
   }> {
     const { data, contentType } = await this.fetchImageBytes(dto.imageUrl);
-
-    const model = this.genAI.getGenerativeModel({
-      model: this.modelName,
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.8,
-      },
-    });
 
     const platform = dto.platform ?? 'instagram';
     const tone = dto.tone ?? 'Casual';
@@ -185,36 +174,25 @@ Return ONLY valid JSON, no markdown fences:
 
     const userText = `Write the caption based on what you see.`;
 
-    let responseText: string;
-    try {
-      const result = await model.generateContent([
-        { text: systemPrompt },
+    const parsed = await this.completeJson<{ caption?: string; hashtags?: string[] }>(
+      [
+        { role: 'system', content: systemPrompt },
         {
-          inlineData: {
-            mimeType: contentType,
-            data: data.toString('base64'),
-          },
+          role: 'user',
+          content: [
+            {
+              type: 'image_url',
+              image_url: { url: `data:${contentType};base64,${data.toString('base64')}` },
+            },
+            { type: 'text', text: userText },
+          ],
         },
-        { text: userText },
-      ]);
-      responseText = result.response.text();
-    } catch (error) {
-      const err = error as { message?: string; status?: number; statusCode?: number; code?: string };
-      this.logger.error(
-        `Gemini vision caption failed. model=${this.modelName} status=${err?.status ?? err?.statusCode} code=${err?.code} message=${err?.message}`,
-      );
-      throw this.handleGeminiError(error);
-    }
+      ],
+      0.8,
+    );
 
-    let parsed: { caption?: string; hashtags?: string[] };
-    try {
-      parsed = JSON.parse(responseText);
-    } catch {
-      throw new BadGatewayException('Gemini mengembalikan JSON tidak valid untuk caption.');
-    }
-
-    if (!parsed.caption || typeof parsed.caption !== 'string') {
-      throw new BadGatewayException('Caption dari Gemini kosong.');
+    if (!parsed?.caption || typeof parsed.caption !== 'string') {
+      throw new BadGatewayException('Caption dari layanan AI kosong.');
     }
 
     const hashtags = Array.isArray(parsed.hashtags)
@@ -229,6 +207,48 @@ Return ONLY valid JSON, no markdown fences:
       caption: parsed.caption.trim(),
       hashtags,
     };
+  }
+
+  private async completeJson<T>(messages: ChatMessage[], temperature: number): Promise<T> {
+    if (!this.baseUrl || !this.modelName) {
+      throw new ServiceUnavailableException('Layanan AI belum dikonfigurasi.');
+    }
+
+    let content: unknown;
+    try {
+      const response = await axios.post(
+        `${this.baseUrl}/chat/completions`,
+        { model: this.modelName, messages, temperature, stream: false },
+        {
+          headers: this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {},
+          timeout: 80_000,
+        },
+      );
+      content = response.data?.choices?.[0]?.message?.content;
+    } catch (error) {
+      // Jangan log objek error utuh: config axios memuat API key.
+      const err = error as { message?: string; code?: string; response?: { status?: number } };
+      this.logger.error(
+        `9router gagal. model=${this.modelName} status=${err?.response?.status} code=${err?.code} message=${err?.message}`,
+      );
+      throw this.handleAiError(err);
+    }
+
+    if (typeof content !== 'string' || !content.trim()) {
+      this.logger.error(`9router tidak mengembalikan teks. model=${this.modelName}`);
+      throw new BadGatewayException('Layanan AI tidak mengembalikan jawaban.');
+    }
+
+    // Tidak semua model di balik 9router punya mode JSON, jadi JSON-nya bisa
+    // terbungkus code fence atau kalimat pengantar.
+    const start = content.indexOf('{');
+    const end = content.lastIndexOf('}');
+    try {
+      return JSON.parse(content.slice(start, end + 1)) as T;
+    } catch {
+      this.logger.error(`9router mengembalikan JSON tidak valid. model=${this.modelName}`);
+      throw new BadGatewayException('Layanan AI menghasilkan JSON yang tidak valid.');
+    }
   }
 
   private async fetchImageBytes(url: string): Promise<{
@@ -281,23 +301,23 @@ Return ONLY valid JSON, no markdown fences:
     return { width, height, unit: 'px' };
   }
 
-  private handleGeminiError(error: unknown) {
-    const err = error as { status?: number; statusCode?: number; code?: string };
-    const status = Number(err?.status ?? err?.statusCode);
-    const code = err?.code;
+  private handleAiError(err: { code?: string; response?: { status?: number } }) {
+    const status = err.response?.status;
+    const code = err.code;
     if (status === 401 || status === 403) {
-      return new UnauthorizedException('Autentikasi layanan Gemini gagal.');
+      // Bukan 401 ke klien: yang salah kredensial server, bukan sesi pengguna.
+      return new ServiceUnavailableException('Autentikasi ke layanan AI gagal.');
     }
     if (status === 429) {
-      return new TooManyRequestsException('Batas penggunaan Gemini tercapai. Coba lagi nanti.');
+      return new TooManyRequestsException('Batas penggunaan AI tercapai. Coba lagi nanti.');
     }
-    if (status === 408 || status === 504 || code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT') {
-      return new GatewayTimeoutException('Gemini tidak merespons tepat waktu.');
+    if (status === 408 || status === 504 || code === 'ETIMEDOUT' || code === 'ECONNABORTED') {
+      return new GatewayTimeoutException('Layanan AI tidak merespons tepat waktu.');
     }
-    if (status >= 500 || code === 'ECONNRESET' || code === 'ECONNREFUSED' || code === 'ENOTFOUND') {
-      return new ServiceUnavailableException('Layanan Gemini sedang tidak tersedia.');
+    if (status === undefined || status >= 500) {
+      return new ServiceUnavailableException('Layanan AI sedang tidak tersedia.');
     }
-    return new BadGatewayException('Gagal memperoleh spesifikasi desain dari Gemini.');
+    return new BadGatewayException('Gagal memperoleh jawaban dari layanan AI.');
   }
 
   private validateSpecification(spec: DesignSpec) {
