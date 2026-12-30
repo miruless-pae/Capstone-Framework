@@ -459,7 +459,7 @@ Semua endpoint butuh header `Authorization: Bearer <accessToken>` kecuali yang d
 
 | Method | Endpoint | Deskripsi | Status |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/brands/:brandId/comments` | Menampilkan komentar. Query: `filter` (`all`, `positive`, `questions`, `negative`), `from`, `to`. | `200` |
+| `GET` | `/brands/:brandId/comments` | Menampilkan komentar. Query: `filter` (`all`, `positive`, `questions`, `negative`), `publishedPostId` (satu postingan saja), `from`, `to`. | `200` |
 | `POST` | `/comments/:id/replies` | Mengirim balasan ke platform asal dan menandai komentar selesai. | `201` |
 | `POST` | `/comments/:id/resolve` | Menandai komentar selesai. | `200` |
 | `POST` | `/comments/:id/reopen` | Membuka kembali komentar. | `200` |

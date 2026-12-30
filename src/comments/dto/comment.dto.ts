@@ -1,4 +1,12 @@
-import { IsDateString, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsDateString,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 
 export const COMMENT_FILTERS = ['all', 'positive', 'questions', 'negative'] as const;
 export type CommentFilter = (typeof COMMENT_FILTERS)[number];
@@ -8,6 +16,11 @@ export class ListCommentsQueryDto {
   @IsOptional()
   @IsIn(COMMENT_FILTERS)
   filter?: CommentFilter;
+
+  // detail postingan: hanya komentar pada satu posting yang sudah tayang
+  @IsOptional()
+  @IsUUID()
+  publishedPostId?: string;
 
   // dropdown rentang tanggal "Oct 13-19, 2026"
   @IsOptional()

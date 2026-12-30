@@ -56,7 +56,12 @@ export class CommentsService {
       .where('schedule.brandId = :brandId', { brandId });
   }
 
-  private applyDateRange(qb: SelectQueryBuilder<Comment>, query: ListCommentsQueryDto) {
+  private applyScope(qb: SelectQueryBuilder<Comment>, query: ListCommentsQueryDto) {
+    if (query.publishedPostId) {
+      qb.andWhere('comment.publishedPostId = :publishedPostId', {
+        publishedPostId: query.publishedPostId,
+      });
+    }
     if (query.from) qb.andWhere('comment.commentedAt >= :from', { from: new Date(query.from) });
     if (query.to) qb.andWhere('comment.commentedAt <= :to', { to: new Date(query.to) });
   }
@@ -65,7 +70,7 @@ export class CommentsService {
   async inbox(brandId: string, userId: string, query: ListCommentsQueryDto) {
     await this.brandsService.findOwned(brandId, userId);
 
-    // angka chip dihitung pada rentang tanggal yang sama, tanpa terpengaruh filter chip
+    // angka chip dihitung pada posting dan rentang tanggal yang sama, tanpa terpengaruh filter chip
     const countsQuery = this.countQuery(brandId)
       .select('COUNT(*)', 'total')
       .addSelect('COUNT(*) FILTER (WHERE label.label = :positive)', 'positive')
@@ -76,11 +81,11 @@ export class CommentsService {
         question: CommentLabelType.QUESTION,
         negative: CommentLabelType.NEGATIVE,
       });
-    this.applyDateRange(countsQuery, query);
+    this.applyScope(countsQuery, query);
     const raw = await countsQuery.getRawOne();
 
     const listQuery = this.listQuery(brandId);
-    this.applyDateRange(listQuery, query);
+    this.applyScope(listQuery, query);
     switch (query.filter) {
       case 'positive':
         listQuery.andWhere('label.label = :l', { l: CommentLabelType.POSITIVE });
@@ -208,6 +213,7 @@ export class CommentsService {
       commentedAt: comment.commentedAt,
       resolved: comment.resolved,
       needsResponse,
+      publishedPostId: comment.publishedPostId,
       platform: comment.publishedPost.schedule.socialAccount.platform,
       postTitle: comment.publishedPost.schedule.title,
       label: label ? { label: label.label, confidence: label.confidence } : null,

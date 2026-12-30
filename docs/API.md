@@ -500,6 +500,7 @@ per brand. Server juga menariknya otomatis tiap 6 jam bila `SCHEDULER_ENABLED` a
 ### GET `{{baseUrl}}/brands/{{brandId}}/comments`
 Query opsional: `?filter=questions&from=2026-11-01T00:00:00Z&to=2026-11-30T23:59:59Z`
 (`filter`: `all` | `positive` | `questions` | `negative`).
+Tambahkan `publishedPostId=<uuid>` untuk komentar pada satu postingan yang sudah tayang.
 Berisi `counts`, `priority` (belum selesai dan berlabel negative/question), dan `recent`.
 Simpan salah satu `id` sebagai `commentId`.
 
