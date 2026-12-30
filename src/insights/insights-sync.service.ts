@@ -6,10 +6,11 @@ import { AiProvider } from '../ai/ai-provider.js';
 import { BrandsService } from '../brands/brands.service.js';
 import { CommentLabel } from '../comments/entities/comment-label.entity.js';
 import { Comment } from '../comments/entities/comment.entity.js';
-import { Platform, providerOf } from '../common/enums.js';
+import { CommentLabelType, Platform, providerOf } from '../common/enums.js';
 import { addDays, toDateString } from '../common/utils/date.js';
 import { OauthTokensService } from '../oauth-tokens/oauth-tokens.service.js';
 import {
+  MEDIA_COMMENT,
   PlatformDataClient,
   PlatformDataError,
   PlatformIssue,
@@ -257,8 +258,21 @@ export class InsightsSyncService implements OnApplicationBootstrap, OnApplicatio
       .take(CLASSIFY_BATCH)
       .getMany();
     if (comments.length === 0) return;
-    const labels = await this.aiProvider.classifyComments(comments.map((c) => c.message));
-    const rows = comments.flatMap((comment, index) => {
+    // Stiker dan gambar tidak punya teks untuk dianalisis, jadi langsung netral.
+    const isMedia = (comment: Comment) => comment.message === MEDIA_COMMENT;
+    const media = comments.filter(isMedia).map((comment) =>
+      this.labelRepository.create({
+        commentId: comment.id,
+        label: CommentLabelType.NEUTRAL,
+        confidence: 1,
+        modelName: 'tanpa-teks',
+      }),
+    );
+    if (media.length > 0) await this.labelRepository.save(media);
+    const texts = comments.filter((comment) => !isMedia(comment));
+    if (texts.length === 0) return;
+    const labels = await this.aiProvider.classifyComments(texts.map((c) => c.message));
+    const rows = texts.flatMap((comment, index) => {
       const label = labels[index];
       return label
         ? [

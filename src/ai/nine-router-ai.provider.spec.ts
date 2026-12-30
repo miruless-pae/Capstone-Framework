@@ -105,11 +105,13 @@ describe('NineRouterAiProvider', () => {
       { i: 1, label: 'negative', confidence: 3 },
       { i: 0, label: 'ngawur' },
       { i: 9, label: 'positive' },
+      { i: 2, label: 'neutral', confidence: 0.6 },
     ];
     reply = { choices: [{ message: { content: JSON.stringify({ labels }) } }] };
-    expect(await makeProvider().classifyComments(['a', 'b'])).toEqual([
+    expect(await makeProvider().classifyComments(['a', 'b', 'c'])).toEqual([
       null,
       { label: 'negative', confidence: 1, model: 'teks' },
+      { label: 'neutral', confidence: 0.6, model: 'teks' },
     ]);
   });
 });

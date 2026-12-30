@@ -105,6 +105,7 @@ export enum CommentLabelType {
   POSITIVE = 'positive',
   NEGATIVE = 'negative',
   QUESTION = 'question',
+  NEUTRAL = 'neutral',
 }
 
 export enum AiJobType {

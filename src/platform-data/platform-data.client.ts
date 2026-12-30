@@ -6,6 +6,8 @@ import { Platform, PostType } from '../common/enums.js';
 const THREADS_HOST = 'https://graph.threads.net';
 const TIMEOUT_MS = 15_000;
 const COMMENT_LIMIT = 50;
+// Isi untuk komentar tanpa teks (stiker, GIF, foto); platform tidak memberikan gambarnya.
+export const MEDIA_COMMENT = '[Stiker atau gambar]';
 
 // Posting yang datanya mau diambil, beserta token akunnya.
 export interface PlatformPostRef {
@@ -103,10 +105,9 @@ export class PlatformDataClient {
 
     const comments: PlatformComment[] = [];
     for (const row of rows) {
-      const message = String(row.message ?? row.text ?? '').trim();
+      const message = String(row.message ?? row.text ?? '').trim() || MEDIA_COMMENT;
       const commentedAt = new Date(row.created_time ?? row.timestamp);
-      // komentar tanpa teks (stiker/foto) tidak bisa dianalisis maupun ditampilkan
-      if (!row.id || !message || Number.isNaN(commentedAt.getTime())) continue;
+      if (!row.id || Number.isNaN(commentedAt.getTime())) continue;
       const author = row.username ? `@${row.username}` : (row.from?.name ?? 'Pengguna');
       comments.push({
         platformCommentId: String(row.id),

@@ -8,11 +8,11 @@ import {
   MaxLength,
 } from 'class-validator';
 
-export const COMMENT_FILTERS = ['all', 'positive', 'questions', 'negative'] as const;
+export const COMMENT_FILTERS = ['all', 'positive', 'questions', 'negative', 'neutral'] as const;
 export type CommentFilter = (typeof COMMENT_FILTERS)[number];
 
 export class ListCommentsQueryDto {
-  // chip "All / Positive / Questions / Negative"
+  // chip "All / Positive / Questions / Negative / Neutral"
   @IsOptional()
   @IsIn(COMMENT_FILTERS)
   filter?: CommentFilter;

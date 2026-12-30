@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Platform, PostType } from '../common/enums.js';
-import { classifyGraphError, PlatformDataClient } from './platform-data.client.js';
+import { classifyGraphError, MEDIA_COMMENT, PlatformDataClient } from './platform-data.client.js';
 
 const client = new PlatformDataClient({ get: () => 'v21.0' } as any);
 const post = (platform: Platform, platformPostId = '1_2') => ({
@@ -62,7 +62,7 @@ describe('PlatformDataClient', () => {
     expect(metrics).toEqual({ views: 100, likes: 5, comments: 1, shares: 6 });
   });
 
-  it('komentar milik sendiri dan komentar tanpa teks dilewati', async () => {
+  it('komentar milik sendiri dilewati; komentar tanpa teks diberi keterangan', async () => {
     vi.spyOn(axios, 'get').mockResolvedValue({
       data: {
         data: [
@@ -73,7 +73,10 @@ describe('PlatformDataClient', () => {
       },
     });
     const comments = await client.fetchComments(post(Platform.THREADS));
-    expect(comments.map((c) => [c.platformCommentId, c.authorName])).toEqual([['1', '@budi']]);
+    expect(comments.map((c) => [c.platformCommentId, c.authorName, c.message])).toEqual([
+      ['1', '@budi', 'Harganya?'],
+      ['3', '@ani', MEDIA_COMMENT],
+    ]);
   });
 
   it('balasan Threads dibuat lalu diterbitkan; izin kurang jadi 403', async () => {

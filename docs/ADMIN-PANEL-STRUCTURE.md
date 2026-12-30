@@ -454,7 +454,7 @@ By Origin:
 **Entity:** `Comment` (`src/comments/entities/comment.entity.ts`)
 **Entity:** `CommentLabel` (`src/comments/entities/comment-label.entity.ts`)
 **Entity:** `CommentReply` (`src/comments/entities/comment-reply.entity.ts`)
-**Enum:** `CommentLabelType` → `positive` | `negative` | `question`
+**Enum:** `CommentLabelType` → `positive` | `negative` | `question` | `neutral`
 
 ### Kolom Tabel
 

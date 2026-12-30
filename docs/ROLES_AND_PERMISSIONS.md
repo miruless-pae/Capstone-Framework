@@ -158,7 +158,7 @@ Kelima flag ini tidak bisa dihapus atau diganti key-nya. Flag lain hanya tersimp
 | `GET` | `/brands/:brandId/insights/performance` | Menampilkan performa posting. Query: `days` (7, 14, 30, 60, 90), `platform`, `postType`. | — |
 | `GET` | `/brands/:brandId/insights/overview` | Menampilkan reach, engagement, dan jam terbaik. Query: `range` (`7d`, `30d`, `90d`), `platform`, `timezone`. | — |
 | `POST` | `/brands/:brandId/insights/sync` | Menarik statistik dan komentar terbaru dari platform (paling sering tiap 5 menit). | — |
-| `GET` | `/brands/:brandId/comments` | Menampilkan komentar. Query: `filter` (`all`, `positive`, `questions`, `negative`), `publishedPostId` (satu postingan saja), `from`, `to`. | — |
+| `GET` | `/brands/:brandId/comments` | Menampilkan komentar. Query: `filter` (`all`, `positive`, `questions`, `negative`, `neutral`), `publishedPostId` (satu postingan saja), `from`, `to`. | — |
 | `POST` | `/comments/:id/replies` | Mengirim balasan ke platform asal dan menandai komentar selesai. | — |
 | `POST` | `/comments/:id/resolve` | Menandai komentar selesai. | — |
 | `POST` | `/comments/:id/reopen` | Membuka kembali komentar. | — |

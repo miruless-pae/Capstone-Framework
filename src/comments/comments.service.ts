@@ -76,10 +76,12 @@ export class CommentsService {
       .addSelect('COUNT(*) FILTER (WHERE label.label = :positive)', 'positive')
       .addSelect('COUNT(*) FILTER (WHERE label.label = :question)', 'questions')
       .addSelect('COUNT(*) FILTER (WHERE label.label = :negative)', 'negative')
+      .addSelect('COUNT(*) FILTER (WHERE label.label = :neutral)', 'neutral')
       .setParameters({
         positive: CommentLabelType.POSITIVE,
         question: CommentLabelType.QUESTION,
         negative: CommentLabelType.NEGATIVE,
+        neutral: CommentLabelType.NEUTRAL,
       });
     this.applyScope(countsQuery, query);
     const raw = await countsQuery.getRawOne();
@@ -95,6 +97,9 @@ export class CommentsService {
         break;
       case 'questions':
         listQuery.andWhere('label.label = :l', { l: CommentLabelType.QUESTION });
+        break;
+      case 'neutral':
+        listQuery.andWhere('label.label = :l', { l: CommentLabelType.NEUTRAL });
         break;
     }
     const comments = await listQuery
@@ -112,6 +117,7 @@ export class CommentsService {
         positive: Number(raw?.positive ?? 0),
         questions: Number(raw?.questions ?? 0),
         negative: Number(raw?.negative ?? 0),
+        neutral: Number(raw?.neutral ?? 0),
       },
       needsResponse: priority.length,
       priority,

@@ -234,7 +234,7 @@ bukan dijumlahkan antar tanggal.
 Unik: `(published_post_id, platform_comment_id)`.
 
 ### comment_labels
-`comment_id` FK (unik, 1 : 1), `label` enum (`positive`, `negative`, `question`), `confidence` (0..1),
+`comment_id` FK (unik, 1 : 1), `label` enum (`positive`, `negative`, `question`, `neutral`), `confidence` (0..1),
 `model_name`.
 
 ### comment_replies (audit)
