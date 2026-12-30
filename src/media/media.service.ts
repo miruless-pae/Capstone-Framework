@@ -1,10 +1,16 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { MediaAsset } from './entities/media-asset.entity.js';
 import { Folder } from './entities/folder.entity.js';
+import { PostScheduleMedia } from '../post-schedules/entities/post-schedule-media.entity.js';
 import { CreateMediaDto, ListMediaQueryDto } from './dto/create-media.dto.js';
-import { MediaOrigin, MediaType } from '../common/enums.js';
+import { MediaOrigin, MediaType, PostScheduleStatus } from '../common/enums.js';
 import { MAX_IMAGE_BYTES } from '../common/constants.js';
 import { BrandsService } from '../brands/brands.service.js';
 import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
@@ -16,6 +22,8 @@ export class MediaService {
     private readonly mediaRepository: Repository<MediaAsset>,
     @InjectRepository(Folder)
     private readonly folderRepository: Repository<Folder>,
+    @InjectRepository(PostScheduleMedia)
+    private readonly scheduleMediaRepository: Repository<PostScheduleMedia>,
     private readonly brandsService: BrandsService,
     private readonly activityLogs: ActivityLogsService,
   ) {}
@@ -88,6 +96,25 @@ export class MediaService {
 
   async remove(id: string, userId: string): Promise<{ message: string }> {
     await this.findOwned(id, userId);
+
+    // Media dari jadwal yang sudah published (atau failed/draft) bisa langsung
+    // dihapus; hanya lindungi media yang masih terpasang pada jadwal aktif.
+    const activeScheduleCount = await this.scheduleMediaRepository
+      .createQueryBuilder('psm')
+      .innerJoin('psm.schedule', 's')
+      .where('psm.mediaAssetId = :id', { id })
+      .andWhere('s.deletedAt IS NULL')
+      .andWhere('s.status IN (:...statuses)', {
+        statuses: [PostScheduleStatus.SCHEDULED, PostScheduleStatus.PUBLISHING],
+      })
+      .getCount();
+
+    if (activeScheduleCount > 0) {
+      throw new ConflictException(
+        'Media masih digunakan pada postingan terjadwal yang belum tayang. Hapus atau ubah jadwal terlebih dahulu.',
+      );
+    }
+
     await this.mediaRepository.update(id, { updatedBy: userId });
     await this.mediaRepository.softDelete(id);
     await this.activityLogs.log({ userId, action: 'delete', entity: 'media_assets', entityId: id });
