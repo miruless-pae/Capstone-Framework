@@ -1,9 +1,17 @@
-# Panduan Tes API vibr (Postman)
+# Spesifikasi API Vibr
 
-Semua endpoint, lengkap dengan contoh body, bisa langsung ditempel ke Postman.
+Referensi seluruh endpoint backend Vibr: siapa yang boleh memakainya, apa yang dikirim, dan apa yang dikembalikan.
 
-> Baru mulai? Ikuti dulu [PANDUAN-PRAKTIK.md](PANDUAN-PRAKTIK.md): langkah demi langkah dari login sampai posting
-> tayang, lengkap dengan contoh respons dan cara mengatasi error. Dokumen ini adalah referensi seluruh endpoint.
+| | |
+|---|---|
+| Base URL production | `https://vibr.my.id/api` |
+| Base URL lokal | `http://localhost:<PORT>/api` |
+| Format | JSON (kecuali unggah gambar chat/Canva dan ekspor PNG) |
+| Autentikasi | `Authorization: Bearer <accessToken>` |
+
+> Baru mulai? Ikuti dulu [PANDUAN-PRAKTIK.md](PANDUAN-PRAKTIK.md), langkah demi langkah dengan Postman.
+
+Dokumen terkait: [hak akses user dan admin](ROLES_AND_PERMISSIONS.md) · [ringkasan endpoint](../README.md#api-specification)
 
 ## Persiapan
 
@@ -43,8 +51,11 @@ Cara yang sama untuk ID lain, mis. di request "Buat brand": `pm.environment.set(
 ```
 
 Kode yang umum: `200` OK, `201` dibuat, `202` diterima dan diproses di latar belakang (AI job),
-`400` validasi gagal, `401` token salah/tidak ada, `404` tidak ditemukan atau milik user lain,
-`409` konflik (duplikat / status tidak boleh diubah).
+`400` validasi gagal, `401` token salah/tidak ada, `403` bukan admin / fitur dimatikan / akun tidak aktif / izin platform
+kurang, `404` tidak ditemukan atau milik user lain, `409` konflik (duplikat / status tidak boleh diubah),
+`429` batas pemakaian AI tercapai, `502`–`504` layanan luar (AI, Canva, Meta) gagal atau tidak merespons.
+
+Field yang tidak dikenal di body atau query ditolak dengan `400`.
 
 ## Urutan tes yang disarankan
 
@@ -86,6 +97,13 @@ Response berisi `accessToken` dan `user`.
 ```
 Salah email/password → `401`. Akun `suspended` → `403`.
 
+### POST `{{baseUrl}}/auth/google`
+```json
+{ "idToken": "<ID token dari Google Sign-In>" }
+```
+Mendaftarkan akun otomatis bila emailnya belum ada. Response sama seperti login, ditambah `isNewUser`.
+Token tidak valid → `401`. Akun tidak aktif → `403`.
+
 ### POST `{{baseUrl}}/auth/forgot-password`
 ```json
 { "email": "zahira@vibr.app" }
@@ -118,7 +136,8 @@ Tanpa body.
 Semua field opsional.
 
 ### DELETE `{{baseUrl}}/users/me`
-Soft delete akun. Tanpa body.
+Tanpa body. Menghapus akun **secara permanen** beserta brand, jadwal, media dan filenya, caption, komentar, token akun
+sosial, dan riwayat chat. Tidak bisa dibatalkan. Posting yang sudah tayang di platform tidak ikut terhapus.
 
 ---
 
@@ -161,20 +180,23 @@ Semua opsional. `logoAssetId` harus media milik brand ini, jadi: buat brand → 
 
 ### GET `{{baseUrl}}/brands/{{brandId}}/social-accounts`
 
-### POST `{{baseUrl}}/brands/{{brandId}}/social-accounts`
+Token akun tidak pernah muncul di response. Simpan `data[].id` sebagai `socialAccountId`.
+
+### GET `{{baseUrl}}/social/oauth/providers`
+Platform yang siap dihubungkan di server ini: `{ "platforms": ["facebook", "instagram", "threads"] }`.
+
+### GET `{{baseUrl}}/social/oauth/:platform/connect?brandId={{brandId}}`
+`platform`: `facebook` | `instagram` | `threads`. Response: `{ "url": "…", "state": "…" }`. Buka `url` di browser;
+setelah user memberi izin, platform memanggil callback dan akun tersimpan di brand.
+
+### GET `{{baseUrl}}/social/oauth/:platform/callback` (publik)
+Dipanggil oleh Meta/Threads, bukan oleh client. Diverifikasi lewat `state` dan menampilkan halaman hasil (HTML).
+
+### POST `{{baseUrl}}/social/oauth/:platform/import-token`
 ```json
-{
-  "platform": "instagram",
-  "accountName": "@kopisenja",
-  "accountId": "17841400000000001",
-  "accessToken": "token-akses-dari-oauth",
-  "refreshToken": "token-refresh-dari-oauth",
-  "expiresAt": "2027-01-01T00:00:00Z"
-}
+{ "brandId": "{{brandId}}", "accessToken": "<User Access Token dari Graph API Explorer>" }
 ```
-`platform`: `facebook` | `instagram` | `threads`. `refreshToken` dan `expiresAt` opsional.
-Akun yang sama (platform + accountId) dikirim lagi = reconnect (token diperbarui). Token tersimpan di
-`oauth_tokens` dan tidak pernah muncul di response. Simpan `data.id` sebagai `socialAccountId`.
+Cadangan untuk pengembangan bila dialog OAuth tidak menampilkan Halaman/akun.
 
 ### DELETE `{{baseUrl}}/social-accounts/{{socialAccountId}}`
 Memutuskan akun dan menghapus tokennya.
@@ -182,6 +204,17 @@ Memutuskan akun dan menghapus tokennya.
 ---
 
 ## 6. Akun Canva (milik user)
+
+Cara yang dipakai aplikasi adalah OAuth:
+
+| Method | Path | Fungsi |
+|---|---|---|
+| GET | `/canva/oauth/connect` | Mengembalikan `url` untuk dibuka di browser |
+| GET | `/canva/oauth/callback` (publik) | Dipanggil Canva, menampilkan halaman hasil |
+| GET | `/canva/oauth/status` | `{ connected, expiresAt, scope }` |
+| DELETE | `/canva/oauth/disconnect` | Memutuskan koneksi |
+
+Endpoint `/canva-accounts` di bawah menyimpan data akun terpisah dari koneksi OAuth tersebut.
 
 ### GET `{{baseUrl}}/canva-accounts`
 
@@ -201,7 +234,18 @@ Memutuskan akun dan menghapus tokennya.
 
 ## 7. Library media
 
-API tidak menerima file. Upload ke storage dulu, lalu daftarkan metadatanya di sini.
+API tidak menerima file media. Urutannya:
+
+1. `POST /brands/:brandId/storage/upload-intent` untuk mendapat `uploadUrl` dan `storageKey`.
+2. `PUT` isi file ke `uploadUrl` dengan `headers` yang diberikan.
+3. `POST /brands/:brandId/media` untuk mendaftarkan metadatanya.
+
+### POST `{{baseUrl}}/brands/{{brandId}}/storage/upload-intent`
+```json
+{ "filename": "latte.png", "mimeType": "image/png", "size": 245000, "purpose": "media" }
+```
+`purpose` opsional: `media` | `thumbnail`. Response berisi `method`, `uploadUrl`, `headers`, `storageKey`, dan
+`expiresAt`.
 
 ### POST `{{baseUrl}}/brands/{{brandId}}/media`
 ```json
@@ -281,20 +325,20 @@ jadwal hari ini, dan daftar tools.
 
 Semua endpoint pembuat job menjawab **`202`** dengan job berstatus `pending`; proses jalan di latar belakang.
 Polling `GET /ai-jobs/{{aiJobId}}` sampai `status` = `completed` atau `failed`.
-(Provider AI saat ini masih mock: gambar hasilnya hanya metadata, filenya tidak benar-benar ada.)
+Hasilnya otomatis masuk Library brand. Fitur ini tidak memerlukan Canva.
 
 ### POST `{{baseUrl}}/brands/{{brandId}}/ai-jobs/generate-image`
 ```json
 {
   "prompt": "Secangkir latte dengan latar ungu pastel, gaya minimalis",
-  "model": "flux-schnell",
   "style": "minimal",
+  "tone": "Casual",
   "aspectRatio": "1:1",
   "referenceAssetId": "{{mediaId}}"
 }
 ```
-Hanya `prompt` yang wajib. `model`: `flux-schnell` | `sdxl` | `pollinations`.
-`style`: `realistic` | `illustration` | `minimal` | `vibrant`. `aspectRatio`: `1:1` | `4:5` | `9:16`.
+Hanya `prompt` yang wajib. `tone` teks bebas; bila kosong memakai tone brand.
+`style`: `realistic` | `illustration` | `minimal` | `vibrant`. `aspectRatio`: `1:1` | `4:5` | `9:16` | `5:4` | `16:9`.
 `referenceAssetId` = media milik brand. Simpan `data.id` sebagai `aiJobId`.
 
 ### GET `{{baseUrl}}/ai-jobs/{{aiJobId}}`
@@ -308,7 +352,7 @@ Tanpa body. Membuat job baru (`regenerate_image`) dengan parameter yang sama.
 ```json
 { "mediaAssetId": "{{mediaId}}" }
 ```
-Hasilnya media baru dengan `origin: background_removal`.
+Hasilnya PNG transparan sebagai media baru dengan `origin: background_removal`.
 
 ### GET `{{baseUrl}}/brands/{{brandId}}/ai-jobs`
 Query opsional: `?jobType=generate_image`
@@ -397,8 +441,11 @@ Semua opsional; `mediaAssetIds` mengganti seluruh daftar media. Jadwal berstatus
 Tanpa body. Kembali ke `draft`.
 
 ### POST `{{baseUrl}}/schedules/{{scheduleId}}/publish-now`
-Tanpa body. Dengan publisher mock langsung berstatus `published`, baris `published_posts` terbuat, dan
-notifikasi terkirim. Jadwal `failed` boleh dicoba lagi.
+Tanpa body. Menerbitkan ke platform saat itu juga. Berhasil → status `published` dan muncul di `published-posts`; gagal →
+status `failed` dan alasannya dikirim lewat notifikasi. Jadwal `failed` boleh dicoba lagi.
+
+Aturan platform: Instagram wajib punya media; Threads maksimal 1 media dan teksnya dipotong di 500 karakter; Facebook
+boleh hanya teks, tetapi tidak video bersama media lain. `story` dan `reel` hanya dibedakan di Instagram. `USE_MOCK_PUBLISHER=true` di env membuat penerbitan hanya simulasi.
 
 ### DELETE `{{baseUrl}}/schedules/{{scheduleId}}`
 
@@ -426,6 +473,26 @@ Query opsional: `?range=30d&platform=instagram&timezone=Asia/Jakarta`
 Berisi total reach, engagement rate, jumlah posting terlacak, rata-rata reach per posting, best post time,
 dan grafik engagement. Persentase perubahan `null` bila periode sebelumnya kosong.
 
+### GET `{{baseUrl}}/brands/{{brandId}}/insights/performance`
+Query opsional: `?days=30&platform=threads&postType=post` (`days`: `7` | `14` | `30` | `60` | `90`, default `7`).
+Dipakai layar Wawasan di aplikasi. Hanya menghitung posting yang tayang dalam periode itu.
+```json
+{
+  "days": 30, "postCount": 1, "trackedCount": 1,
+  "totals": { "views": 200, "interactions": 10, "engagementRate": 5, "avgReachPerPost": null },
+  "series": [{ "date": "2026-12-29", "views": 200, "interactions": 10, "engagementRate": 5, "avgReachPerPost": null }],
+  "topPosts": [{ "id": "…", "title": "Promo", "platform": "threads", "postType": "post",
+                 "publishedAt": "…", "interactions": 10, "engagementRate": 5 }],
+  "sync": { "syncedAt": "…", "issues": [{ "platform": "facebook", "accountName": "Toko", "issue": "permission" }] }
+}
+```
+`null` berarti platform tidak memberikan datanya. `issue`: `permission` (izin kurang), `expired` (hubungkan ulang akun),
+atau `error`.
+
+### POST `{{baseUrl}}/brands/{{brandId}}/insights/sync`
+Tanpa body. Menarik statistik dan komentar terbaru dari Facebook, Instagram, dan Threads, paling sering sekali per 5 menit
+per brand. Server juga menariknya otomatis tiap 6 jam bila `SCHEDULER_ENABLED` aktif.
+
 ---
 
 ## 15. Komentar
@@ -443,7 +510,8 @@ Tanpa body. Analisis sentimen AI; membuat/memperbarui label (`positive` | `negat
 ```json
 { "replyText": "Terima kasih! Tutorialnya segera kami buat 💜" }
 ```
-Membalas otomatis menandai komentar selesai.
+Balasan dikirim ke platform asalnya, lalu komentar ditandai selesai. Bila platform menolak, tidak ada yang disimpan:
+`403` (izin kurang atau koneksi berakhir) atau `502`.
 
 ### POST `{{baseUrl}}/comments/{{commentId}}/resolve`
 Tanpa body.
@@ -476,13 +544,132 @@ Hanya log milik user yang login.
 
 ---
 
-## 18. Admin (butuh role `admin`)
+## 18. Asisten AI (chat)
 
-Login admin pertama: `admin@vibr.app` / `AdminPass123` (hasil `npm run seed`). Ganti password segera.
-Semua endpoint berikut memerlukan JWT dari user ber-`role: "admin"` — kalau role=`user`, response `403`.
-Prefix: `{{baseUrl}}/admin/…`.
+### POST `{{baseUrl}}/chat`
+```json
+{ "message": "Buatkan ide konten kopi untuk minggu ini", "conversationId": "<uuid, kosongkan untuk percakapan baru>" }
+```
+Untuk menyertakan gambar, kirim `multipart/form-data` dengan field `image` (JPG, PNG, atau WebP, maks. 5 MB).
+Response: `{ "conversationId": "…", "reply": "…" }`. Pesan maks. 5000 karakter.
 
-### 18.1 AI Models — `/admin/ai-models`
+### GET `{{baseUrl}}/chat/conversations`
+### GET `{{baseUrl}}/chat/conversations/:id/messages`
+Maksimal 200 pesan.
+### DELETE `{{baseUrl}}/chat/conversations/:id`
+
+---
+
+## 19. AI langsung (`/gemini`)
+
+Hasilnya tidak disimpan. Nama path dipertahankan untuk aplikasi yang sudah beredar.
+
+### POST `{{baseUrl}}/gemini/caption-from-image`
+```json
+{
+  "imageUrl": "https://…/latte.png",
+  "platform": "instagram",
+  "tone": "Casual",
+  "language": "id",
+  "brandContext": "Kedai kopi lokal",
+  "hashtagCount": 5
+}
+```
+Hanya `imageUrl` yang wajib. `tone`: `Professional` | `Casual` | `Playful` | `Witty` | `Inspirational`.
+`language`: `id` | `en`. `hashtagCount`: 1–10. Response: `{ "caption": "…", "hashtags": ["…"] }`.
+
+### POST `{{baseUrl}}/gemini/optimize`
+Mengubah prompt menjadi spesifikasi desain. Body sama dengan `POST /generator`, tanpa `brandKitId` dan `references`.
+
+---
+
+## 20. Desain Canva (`/generator`, `/canva`)
+
+Memerlukan akun Canva yang terhubung (bagian 6).
+
+### POST `{{baseUrl}}/generator`
+```json
+{
+  "prompt": "Poster promo kopi susu",
+  "designType": "poster",
+  "targetAudience": "Mahasiswa",
+  "preferredStyle": "Minimal",
+  "tone": "Casual",
+  "orientation": "Portrait",
+  "aspectRatio": "4:5",
+  "brandKitId": "<opsional>",
+  "references": ["<mediaId dari /canva/assets/upload>"]
+}
+```
+Hanya `prompt` yang wajib. `preferredStyle`: `Realistic` | `Illustration` | `Minimal` | `Vibrant`.
+`tone`: `Professional` | `Casual` | `Playful`. `orientation`: `Landscape` | `Portrait`. Maks. 10 referensi.
+Response berisi `jobId`, `status`, dan `polling.waitSeconds`.
+
+| Method | Path | Fungsi |
+|---|---|---|
+| GET | `/generator/:jobId` | Cek status. Ikuti `retryAfterSeconds` bila ada |
+| GET | `/generator/:jobId/export/png` | Mengunduh PNG (binary, bukan JSON) |
+| POST | `/generator/:jobId/save-to-library` | Body `{ "brandId": "…" }`, menyimpan hasil ke Library |
+| GET | `/generator/history` | Query `page`, `limit`, `status`, `search`, `sort` |
+| GET | `/generator/history/:jobId` | Detail satu desain |
+| POST | `/canva/assets/upload` | `multipart/form-data`, field `file` (JPG, PNG, WebP, maks. 10 MB) |
+| GET | `/canva/brand-kits` | Brand kit di akun Canva user |
+| GET | `/canva/tools` | Tool Canva yang tersedia |
+| POST | `/canva/execute` | Body `{ "toolName": "…", "arguments": {} }`, dijalankan di akun Canva user |
+
+---
+
+## 21. Internal (cron)
+
+Bukan untuk client. Wajib header `x-cron-secret: <CRON_SECRET>` atau `Authorization: Bearer <CRON_SECRET>`; selain itu
+`401`.
+
+| Method | Path | Fungsi |
+|---|---|---|
+| POST | `/internal/cron/tick-publish` | Menerbitkan jadwal yang sudah waktunya |
+| POST | `/internal/cron/tick-refresh-tokens` | Memperbarui token akun sosial |
+
+---
+
+## 22. Admin (butuh role `admin`)
+
+Admin pertama dibuat oleh `npm run seed` (lihat `src/database/seed.ts`). **Ganti password bawaannya sebelum server dibuka
+ke publik.** Token user biasa → `403`.
+
+### 22.1 Pemantauan dan pengelolaan user
+
+Semua daftar menerima `?page=1&limit=50&search=…` (`limit` maks. 200) dan mengembalikan
+`{ items, total, page, limit, pages }`.
+
+| Method | Path | Fungsi |
+|---|---|---|
+| GET | `/admin/dashboard` | Jumlah seluruh data dan 10 aktivitas terakhir |
+| GET | `/admin/analytics` | Statistik posting dan komentar, per platform, dan 5 brand teratas |
+| GET | `/admin/users` | Daftar user (cari nama atau email) |
+| POST | `/admin/users` | Menambah admin |
+| GET | `/admin/users/:id` | Detail user beserta brand |
+| PATCH | `/admin/users/:id` | Mengubah `status` dan/atau `role` |
+| DELETE | `/admin/users/:id` | Soft delete: akun tidak bisa login, datanya tetap tersimpan |
+| GET | `/admin/brands` · `/admin/brands/:id` | Daftar dan detail brand |
+| GET | `/admin/social-accounts` | Daftar akun sosial yang terhubung |
+| GET | `/admin/posts` · `/admin/posts/:id` | Jadwal dan posting semua brand |
+| GET | `/admin/ai-jobs` | Daftar AI job |
+| GET | `/admin/comments` · `/admin/comments/:id` | Daftar dan detail komentar |
+| PATCH | `/admin/comments/:id/resolve` | Body `{ "resolved": true }` |
+| GET | `/admin/activity-logs` | Log aktivitas semua user |
+
+Body `POST /admin/users` (`password` minimal 8 karakter; `role` opsional, default `admin`):
+```json
+{ "name": "Admin Kedua", "email": "admin2@example.com", "password": "<password>", "role": "admin" }
+```
+Body `PATCH /admin/users/:id` (`status`: `active` | `suspended`; `role`: `user` | `admin`):
+```json
+{ "status": "suspended" }
+```
+
+> Bagian 22.2–22.5 dan 22.7 baru menyimpan data dan belum memengaruhi aplikasi. Lihat [Batasan Saat Ini](ROLES_AND_PERMISSIONS.md#6-batasan-saat-ini).
+
+### 22.2 AI Models — `/admin/ai-models`
 
 | Method | Path | Catatan |
 |---|---|---|
@@ -507,7 +694,7 @@ Body `POST /`:
 }
 ```
 
-### 18.2 Platform Credentials — `/admin/platform-credentials`
+### 22.3 Platform Credentials — `/admin/platform-credentials`
 
 API key per platform (shared pool), BUKAN token user. `secretRef` adalah pointer ke vault — nilai asli di luar DB.
 
@@ -525,16 +712,16 @@ Body `POST /:id/rotate`:
 { "secretRef": "vault://platform/ig/prod-v2", "expiresAt": "2027-06-01T00:00:00Z" }
 ```
 
-### 18.3 Content Rules — `/admin/content-rules`
+### 22.4 Content Rules — `/admin/content-rules`
 
-CRUD standard. Field: `name`, `type` (`keyword` | `regex` | `ai_toxicity` | `ai_sentiment`),
+`GET /` · `GET /:id` · `POST /` · `PATCH /:id` · `DELETE /:id` (soft delete). Field: `name`, `type` (`keyword` | `regex` | `ai_toxicity` | `ai_sentiment`),
 `patterns` (array), `threshold` (0..1), `action` (`warn`|`block`|`review`), `state` (`draft`|`active`|`disabled`), `priority` (0..10000).
 
-### 18.4 Alert Rules — `/admin/alert-rules`
+### 22.5 Alert Rules — `/admin/alert-rules`
 
-CRUD standard. Field: `event`, `condition`, `debounceMinutes`, `priority` (`low`|`medium`|`high`|`critical`), `channel` (`email`|`slack`|`webhook`|`inapp`), `target`, `recipients` (array UUID admin), `state`.
+`GET /` · `GET /:id` · `POST /` · `PATCH /:id` · `DELETE /:id` (soft delete). Field: `event`, `condition`, `debounceMinutes`, `priority` (`low`|`medium`|`high`|`critical`), `channel` (`email`|`slack`|`webhook`|`inapp`), `target`, `recipients` (array UUID admin), `state`.
 
-### 18.5 Feature Flags — `/admin/feature-flags`
+### 22.6 Feature Flags — `/admin/feature-flags`
 
 | Method | Path | Catatan |
 |---|---|---|
@@ -545,7 +732,10 @@ CRUD standard. Field: `event`, `condition`, `debounceMinutes`, `priority` (`low`
 | POST | `/:id/kill`   | Kill switch: paksa `state=off`, biarkan rolloutPercent & audience |
 | DELETE| `/:id`       | Soft delete |
 
-### 18.6 System Settings — `/admin/system-settings`
+Hanya lima key di [Feature Flag](ROLES_AND_PERMISSIONS.md#4-feature-flag) yang berpengaruh. Key itu tidak
+bisa diganti. `state`: `on` | `off` | `partial` (sebagian user sesuai `rolloutPercent`, 0–100).
+
+### 22.7 System Settings — `/admin/system-settings`
 
 Key/value jsonb untuk konfigurasi global (`maintenance_mode`, `backup.schedule`, `storage.quota_gb`, dst).
 
