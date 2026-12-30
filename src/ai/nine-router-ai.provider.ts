@@ -14,11 +14,36 @@ import {
 } from './ai-provider.js';
 import { KEY_COLOR_HEX, pickKeyColor, removeKeyColor } from './chroma-key.js';
 
-const STYLE_PROMPT: Record<AiStyle, string> = {
+const STYLE_PROMPT: Record<string, string> = {
   [AiStyle.REALISTIC]: 'photorealistic, natural lighting',
   [AiStyle.ILLUSTRATION]: 'polished digital illustration',
   [AiStyle.MINIMAL]: 'minimalist, clean composition with generous empty space',
+  [AiStyle.MINIMALIST]: 'minimalist, clean composition with generous empty space',
   [AiStyle.VIBRANT]: 'vibrant, bright and saturated colors',
+  [AiStyle.PHOTO]: 'realistic photography, natural lighting and crisp detail',
+  [AiStyle.FILMIC]: 'cinematic filmic look, rich color grading and subtle grain',
+  [AiStyle.MOODY]: 'moody atmospheric lighting, deep shadows and dramatic contrast',
+  [AiStyle.NEON]: 'neon-lit cyber aesthetic, glowing vibrant accents',
+  [AiStyle.SOFT_FOCUS]: 'soft focus photography, dreamy shallow depth of field',
+  [AiStyle.ANIME]: 'clean high-quality anime illustration style',
+  [AiStyle.OIL_PAINTING]: 'textured classic oil painting with visible brushstrokes',
+  [AiStyle.DREAMY]: 'dreamy ethereal pastel atmosphere with soft light',
+  [AiStyle.THREE_D]: 'polished 3D rendered illustration with soft studio lighting',
+  [AiStyle.PLAYFUL]: 'playful, lively and charming visual style',
+  [AiStyle.GRADIENT]: 'modern smooth colorful gradient visual aesthetic',
+  [AiStyle.STAINED_GLASS]: 'luminous stained glass artwork with bold leading lines',
+  [AiStyle.DOODLE]: 'expressive hand-drawn doodle illustration',
+  [AiStyle.SKETCH]: 'artistic pencil sketch drawing with fine shading',
+  [AiStyle.MONOLINE]: 'clean monoline vector illustration with uniform stroke weight',
+  [AiStyle.LINE_ART]: 'crisp detailed line art illustration',
+  [AiStyle.GEOMETRIC]: 'bold geometric shapes and structured graphic composition',
+  [AiStyle.PIXEL_ART]: 'retro crisp pixel art illustration',
+  [AiStyle.HAND_DRAWN]: 'warm organic hand-drawn illustration',
+  [AiStyle.CARTOON]: 'expressive colorful cartoon illustration',
+  [AiStyle.CHIBI]: 'cute chibi character illustration style',
+  [AiStyle.COMICS]: 'dynamic comic book art with bold ink lines and halftones',
+  [AiStyle.WATER_COLOR]: 'soft watercolor painting with natural pigment washes',
+  [AiStyle.SCRAPBOOK]: 'layered tactile scrapbook collage aesthetic',
 };
 
 const MAX_INPUT_SIDE = 1536;
@@ -38,10 +63,12 @@ export class NineRouterAiProvider extends AiProvider {
     const reference = request.referenceStorageKey
       ? await this.loadImage(request.referenceStorageKey)
       : undefined;
+    const styleKey = request.style?.trim().toLowerCase() ?? '';
+    const styleDescription = styleKey ? (STYLE_PROMPT[styleKey] ?? request.style!.trim()) : '';
     const prompt = [
       'Create one image for a social media post.',
       `Request: ${request.prompt}`,
-      request.style ? `Visual style: ${STYLE_PROMPT[request.style]}.` : '',
+      styleDescription ? `Visual style: ${styleDescription}.` : '',
       request.toneOfVoice ? `Mood: ${request.toneOfVoice}.` : '',
       `Aspect ratio: ${request.aspectRatio}. Fill the whole canvas, no border or frame.`,
       reference ? 'Use the attached image as the visual reference.' : '',

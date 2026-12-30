@@ -8,7 +8,6 @@ import { AiProvider, StoredImage } from '../ai/ai-provider.js';
 import {
   AiJobStatus,
   AiJobType,
-  AiStyle,
   AspectRatio,
   MediaOrigin,
   MediaType,
@@ -18,7 +17,7 @@ import { BrandsService } from '../brands/brands.service.js';
 // Bentuk input_json untuk job gambar
 interface ImageInput {
   prompt: string;
-  style: AiStyle | null;
+  style: string | null;
   tone?: string | null;
   aspectRatio: AspectRatio;
   referenceAssetId: string | null;
@@ -66,10 +65,12 @@ export class AiJobsService {
     await this.brandsService.findOwned(brandId, userId);
     await this.assertAsset(brandId, dto.referenceAssetId, 'Gambar referensi');
 
+    const normalizedStyle = dto.style?.trim();
+    const normalizedTone = dto.tone?.trim();
     const input: ImageInput = {
       prompt: dto.prompt,
-      style: dto.style ?? null,
-      tone: dto.tone ?? null,
+      style: normalizedStyle && normalizedStyle.toLowerCase() !== 'none' ? normalizedStyle : null,
+      tone: normalizedTone && normalizedTone.toLowerCase() !== 'none' ? normalizedTone : null,
       aspectRatio: dto.aspectRatio ?? AspectRatio.SQUARE,
       referenceAssetId: dto.referenceAssetId ?? null,
     };

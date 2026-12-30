@@ -19,12 +19,12 @@ export class OptimizePromptDto {
 
   @IsOptional()
   @IsString()
-  @IsIn(['Realistic', 'Illustration', 'Minimal', 'Vibrant'])
+  @MaxLength(60)
   preferredStyle?: string;
 
   @IsOptional()
   @IsString()
-  @IsIn(['Professional', 'Casual', 'Playful'])
+  @MaxLength(60)
   tone?: string;
 
   @IsOptional()
@@ -34,6 +34,6 @@ export class OptimizePromptDto {
 
   @IsOptional()
   @IsString()
-  @IsIn(['1:1', '4:5', '9:16', '5:4', '16:9'])
+  @IsIn(['1:1', '16:9', '5:4', '4:3', '3:2', '2:1', '9:16', '4:5', '3:4', '2:3', '1:2'])
   aspectRatio?: string;
 }

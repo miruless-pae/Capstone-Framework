@@ -1,5 +1,5 @@
 import { IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
-import { AiJobType, AiStyle, AspectRatio } from '../../common/enums.js';
+import { AiJobType, AspectRatio } from '../../common/enums.js';
 
 // Layar "Create with AI"
 export class GenerateImageDto {
@@ -9,8 +9,9 @@ export class GenerateImageDto {
   prompt: string;
 
   @IsOptional()
-  @IsEnum(AiStyle)
-  style?: AiStyle;
+  @IsString()
+  @MaxLength(50)
+  style?: string;
 
   @IsOptional()
   @IsString()

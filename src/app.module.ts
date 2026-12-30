@@ -134,6 +134,12 @@ import { InternalModule } from './internal/internal.module.js';
         // Secret untuk auth endpoint /internal/cron/* (Vercel Cron Jobs)
         // Vercel kirim "Authorization: Bearer <CRON_SECRET>" otomatis.
         CRON_SECRET: Joi.string().min(16).allow('').optional(),
+
+        // Firebase Cloud Messaging (FCM HTTP v1) untuk push notification saat aplikasi ditutup.
+        // Kosong = push FCM nonaktif (notifikasi in-app / polling tetap jalan).
+        FIREBASE_PROJECT_ID: Joi.string().allow('').optional(),
+        FIREBASE_CLIENT_EMAIL: Joi.string().allow('').optional(),
+        FIREBASE_PRIVATE_KEY: Joi.string().allow('').optional(),
       }),
     }),
 

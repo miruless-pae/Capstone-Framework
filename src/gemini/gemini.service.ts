@@ -340,12 +340,21 @@ Return ONLY valid JSON, no markdown fences:
   ): { width: number; height: number; unit: 'px' } {
     const dimensions: Record<string, { width: number; height: number }> = {
       '1:1': { width: 1080, height: 1080 },
-      '4:5': { width: 1080, height: 1350 },
-      '9:16': { width: 1080, height: 1920 },
-      '5:4': { width: 1350, height: 1080 },
       '16:9': { width: 1920, height: 1080 },
+      '5:4': { width: 1350, height: 1080 },
+      '4:3': { width: 1440, height: 1080 },
+      '3:2': { width: 1620, height: 1080 },
+      '2:1': { width: 2160, height: 1080 },
+      '9:16': { width: 1080, height: 1920 },
+      '4:5': { width: 1080, height: 1350 },
+      '3:4': { width: 1080, height: 1440 },
+      '2:3': { width: 1080, height: 1620 },
+      '1:2': { width: 1080, height: 2160 },
     };
     const selected = dimensions[aspectRatio ?? '1:1'] ?? dimensions['1:1'];
+    if (aspectRatio && dimensions[aspectRatio]) {
+      return { width: selected.width, height: selected.height, unit: 'px' };
+    }
     const isLandscape = orientation === 'Landscape';
     let width = selected.width;
     let height = selected.height;

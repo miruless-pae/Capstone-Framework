@@ -1,4 +1,4 @@
-import { AiStyle, AspectRatio, CommentLabelType } from '../common/enums.js';
+import { AspectRatio, CommentLabelType } from '../common/enums.js';
 
 // Gambar hasil AI yang SUDAH tersimpan di object storage. Provider yang sungguhan bertugas
 // mengunggah hasilnya ke storage lalu mengembalikan metadatanya; database hanya menyimpan itu.
@@ -14,7 +14,7 @@ export interface StoredImage {
 export interface ImageRequest {
   brandId: string;
   prompt: string;
-  style: AiStyle | null;
+  style: string | null;
   toneOfVoice: string | null;
   aspectRatio: AspectRatio;
   referenceStorageKey: string | null;

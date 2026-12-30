@@ -18,6 +18,9 @@ services:
       THREADS_EXTRA_SCOPES: ${THREADS_EXTRA_SCOPES:-}
       VIBR_AI_BASE_URL: http://ai-agent:8000
       VIBR_AI_INTERNAL_API_KEY: ${VIBR_AI_INTERNAL_API_KEY:?isi di .env, lihat docs/DEPLOY-AI-AGENT.md}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}
 
   # Gateway AI untuk api. Port hanya di localhost VPS; dashboard dibuka lewat
   # SSH tunnel (docs/DEPLOY-9ROUTER.md). Jangan tambahkan ke nginx.

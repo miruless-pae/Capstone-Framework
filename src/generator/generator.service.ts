@@ -60,7 +60,7 @@ export class GeneratorService {
       mimeType: png.contentType,
       size: put.size,
       type: MediaType.IMAGE,
-      origin: MediaOrigin.IMAGE_AI,
+      origin: MediaOrigin.CANVA,
     });
   }
 
@@ -88,10 +88,16 @@ export class GeneratorService {
   private getCanvaFormat(aspectRatio?: string, _orientation?: string): string | undefined {
     const mapping: Record<string, string> = {
       '1:1': 'Instagram Post',
-      '4:5': 'Instagram Portrait Post',
-      '9:16': 'Instagram Story',
-      '5:4': 'Photo (Landscape)',
       '16:9': 'Presentation (16:9)',
+      '5:4': 'Photo (Landscape)',
+      '4:3': 'Presentation (4:3)',
+      '3:2': 'Photo (Landscape)',
+      '2:1': 'Banner (Landscape)',
+      '9:16': 'Instagram Story',
+      '4:5': 'Instagram Portrait Post',
+      '3:4': 'Poster (Portrait)',
+      '2:3': 'Pinterest Pin',
+      '1:2': 'Infographic (Portrait)',
     };
     return aspectRatio ? mapping[aspectRatio] : undefined;
   }
