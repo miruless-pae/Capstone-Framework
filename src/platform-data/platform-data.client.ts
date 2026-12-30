@@ -307,13 +307,15 @@ export class PlatformDataClient {
     this.logger.warn(
       `${url} gagal. status=${response?.status ?? 'n/a'} code=${detail?.code ?? 'n/a'} message=${message}`,
     );
-    return new PlatformDataError(classifyGraphError(response?.status, detail?.code), message);
+    return new PlatformDataError(classifyGraphError(response?.status, detail?.code, message), message);
   }
 }
 
 // Kode error Graph API: 190 = token tidak berlaku; 3, 10, 200-299 = izin kurang.
-export function classifyGraphError(status?: number, code?: number): PlatformIssue {
+// Balasan komentar Instagram tanpa izin memakai kode umum 100 dengan pesan "(#100) Missing Permission".
+export function classifyGraphError(status?: number, code?: number, message = ''): PlatformIssue {
   if (code === 190) return 'expired';
+  if (code === 100 && /^\(#100\) missing permission/i.test(message)) return 'permission';
   if (code === 3 || code === 10 || (code !== undefined && code >= 200 && code <= 299)) {
     return 'permission';
   }

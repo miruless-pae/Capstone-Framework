@@ -11,10 +11,10 @@ const post = (platform: Platform, platformPostId = '1_2') => ({
   postType: PostType.POST,
   accessToken: 't',
 });
-const graphError = (status: number, code: number) =>
+const graphError = (status: number, code: number, message = 'x') =>
   Object.assign(new Error('x'), {
     isAxiosError: true,
-    response: { status, data: { error: { code, message: 'x' } } },
+    response: { status, data: { error: { code, message } } },
   });
 const metric = (name: string, value: number) => ({ name, values: [{ value }] });
 
@@ -26,6 +26,7 @@ describe('PlatformDataClient', () => {
     expect(classifyGraphError(403, 200)).toBe('permission');
     expect(classifyGraphError(400, 190)).toBe('expired');
     expect(classifyGraphError(400, 100)).toBe('error');
+    expect(classifyGraphError(400, 100, '(#100) Missing Permission')).toBe('permission');
     expect(classifyGraphError()).toBe('error');
   });
 
@@ -85,6 +86,9 @@ describe('PlatformDataClient', () => {
     expect(String(send.mock.calls[0][1])).toContain('reply_to_id=55');
 
     send.mockRejectedValueOnce(graphError(400, 10));
+    await expect(client.replyToComment(target, '55', 'x')).rejects.toMatchObject({ status: 403 });
+
+    send.mockRejectedValueOnce(graphError(400, 100, '(#100) Missing Permission'));
     await expect(client.replyToComment(target, '55', 'x')).rejects.toMatchObject({ status: 403 });
   });
 });
