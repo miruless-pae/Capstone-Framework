@@ -51,7 +51,7 @@ Cara yang sama untuk ID lain, mis. di request "Buat brand": `pm.environment.set(
 ```
 
 Kode yang umum: `200` OK, `201` dibuat, `202` diterima dan diproses di latar belakang (AI job),
-`400` validasi gagal, `401` token salah/tidak ada, `403` bukan admin / fitur dimatikan / akun tidak aktif / izin platform
+`400` validasi gagal, `401` token salah/tidak ada atau akun disuspend/dihapus, `403` bukan admin / fitur dimatikan / akun tidak aktif / izin platform
 kurang, `404` tidak ditemukan atau milik user lain, `409` konflik (duplikat / status tidak boleh diubah),
 `429` batas pemakaian AI tercapai, `502`–`504` layanan luar (AI, Canva, Meta) gagal atau tidak merespons.
 

@@ -58,7 +58,7 @@ Semua endpoint butuh header `Authorization: Bearer <accessToken>` kecuali yang d
 | `201 Created` | Data baru berhasil dibuat. |
 | `202 Accepted` | Diterima dan diproses di latar belakang (AI job). |
 | `400 Bad Request` | Validasi gagal. |
-| `401 Unauthorized` | Token tidak ada, salah, atau kedaluwarsa; atau email/password salah. |
+| `401 Unauthorized` | Token tidak ada, salah, atau kedaluwarsa; akun disuspend atau dihapus; atau email/password salah. |
 | `403 Forbidden` | Bukan admin, fitur dimatikan admin, akun tidak aktif, atau izin platform kurang. |
 | `404 Not Found` | Data tidak ada atau milik user lain. |
 | `409 Conflict` | Data duplikat atau statusnya tidak bisa diubah. |
@@ -695,6 +695,5 @@ Perilakunya:
 ## Sebelum production
 
 - Siapkan migration TypeORM (`synchronize` hanya aktif di mode development).
-- Tolak request dari akun `suspended` yang masih memegang JWT (saat ini hanya dicek saat login).
 - Batasi `enableCors()` ke origin aplikasi, tambahkan rate limiting pada `/auth/*`.
 - `JWT_SECRET` harus acak dan panjang (validasi Joi mensyaratkan minimal 32 karakter).

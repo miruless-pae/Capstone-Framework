@@ -12,7 +12,9 @@ permission seperti `<module>.<action>`.
 
 1. **Endpoint publik (`@Public()`)**: dapat diakses tanpa login.
 2. **JWT (`JwtAuthGuard`)**: berlaku untuk semua endpoint lain. Memeriksa header `Authorization: Bearer <accessToken>`.
-   Token berisi id, email, dan role, serta berlaku 7 hari (`JWT_EXPIRES_IN`). Token tidak valid → `401`.
+   Token berlaku 7 hari (`JWT_EXPIRES_IN`). Token tidak valid → `401`.
+   Status dan role dibaca dari database pada setiap permintaan, jadi suspend, hapus akun, dan perubahan role langsung
+   berlaku tanpa menunggu token kedaluwarsa. Akun yang disuspend atau dihapus → `401`.
 3. **Role admin (`AdminGuard`)**: dipasang di semua `/admin/*`. Role selain `admin` → `403`.
 4. **Kepemilikan data**: endpoint user hanya mengembalikan data milik pemilik token, juga bila ia admin. Data milik orang
    lain → `404`.
@@ -231,8 +233,6 @@ Kelima flag ini tidak bisa dihapus atau diganti key-nya. Flag lain hanya tersimp
 
 ## 6. Batasan Saat Ini
 
-- **Status dan role dibaca saat login.** User yang di-`suspended`, dihapus admin, atau diturunkan dari admin masih bisa
-  memakai token lamanya sampai kedaluwarsa (default 7 hari).
 - **Baru tersimpan, belum memengaruhi aplikasi:** AI Models, Platform Credentials, Content Rules, Alert Rules, dan System
   Settings (termasuk `maintenance_mode`).
 - **Lupa password** belum mengirim email, jadi belum bisa diselesaikan user di production.
