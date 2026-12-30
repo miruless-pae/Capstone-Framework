@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, MoreThanOrEqual, Repository, SelectQueryBuilder } from 'typeorm';
+import { In, IsNull, MoreThanOrEqual, Not, Repository, SelectQueryBuilder } from 'typeorm';
 import { AnalyticsSnapshot } from './entities/analytics-snapshot.entity.js';
 import { PublishedPost } from '../published-posts/entities/published-post.entity.js';
 import { InsightsSyncService } from './insights-sync.service.js';
@@ -51,7 +51,11 @@ export class InsightsService {
         schedule: {
           brandId,
           ...(query.postType ? { postType: query.postType } : {}),
-          ...(query.platform ? { socialAccount: { platform: query.platform } } : {}),
+          // sama seperti komentar dan overview: tanpa posting dari akun yang sudah diputus
+          socialAccount: {
+            id: Not(IsNull()),
+            ...(query.platform ? { platform: query.platform } : {}),
+          },
         },
       },
       relations: { schedule: { socialAccount: true } },

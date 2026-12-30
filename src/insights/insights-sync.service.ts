@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, MoreThanOrEqual, Repository } from 'typeorm';
+import { In, IsNull, MoreThanOrEqual, Not, Repository } from 'typeorm';
 import { AiProvider } from '../ai/ai-provider.js';
 import { BrandsService } from '../brands/brands.service.js';
 import { CommentLabel } from '../comments/entities/comment-label.entity.js';
@@ -127,7 +127,8 @@ export class InsightsSyncService implements OnApplicationBootstrap, OnApplicatio
   private async runBrand(brandId: string): Promise<SyncState> {
     const posts = await this.postRepository.find({
       where: {
-        schedule: { brandId },
+        // akun yang sudah diputus tidak punya token, jadi postingnya dilewati
+        schedule: { brandId, socialAccount: { id: Not(IsNull()) } },
         publishedAt: MoreThanOrEqual(addDays(new Date(), -LOOKBACK_DAYS)),
       },
       relations: { schedule: { socialAccount: true } },

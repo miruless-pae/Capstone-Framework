@@ -8,12 +8,13 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'crypto';
-import { DataSource, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
+import { DataSource, In, IsNull, LessThanOrEqual, MoreThan, Not, Repository } from 'typeorm';
 import { OAuthState } from '../../oauth-tokens/entities/oauth-state.entity.js';
 import { OauthTokensService } from '../../oauth-tokens/oauth-tokens.service.js';
 import { Platform, SocialAccountStatus, providerOf } from '../../common/enums.js';
 import { BrandsService } from '../../brands/brands.service.js';
 import { ActivityLogsService } from '../../activity-logs/activity-logs.service.js';
+import { PostSchedule } from '../../post-schedules/entities/post-schedule.entity.js';
 import { SocialAccount } from '../entities/social-account.entity.js';
 import { SocialOAuthProviderRegistry } from './provider-registry.js';
 import { AvailableAccount, NormalizedToken, SocialOAuthProvider } from './types.js';
@@ -264,6 +265,21 @@ export class SocialOAuthService {
                 updatedBy: userId,
               }),
             );
+
+        // Akun yang pernah diputus lalu dihubungkan lagi mendapat baris baru. Pindahkan
+        // jadwal dan posting lamanya supaya statistik dan komentarnya tetap terbaca.
+        const disconnected = await repository.find({
+          where: { brandId, platform, accountId: account.accountId, deletedAt: Not(IsNull()) },
+          select: { id: true },
+          withDeleted: true,
+        });
+        if (disconnected.length > 0) {
+          await manager.update(
+            PostSchedule,
+            { socialAccountId: In(disconnected.map((row) => row.id)) },
+            { socialAccountId: saved.id },
+          );
+        }
 
         await this.oauthTokens.upsert(
           providerOf(platform),
