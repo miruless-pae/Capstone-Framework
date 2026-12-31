@@ -1,6 +1,6 @@
 import { BadRequestException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { AiJob } from './entities/ai-job.entity.js';
 import { MediaAsset } from '../media/entities/media-asset.entity.js';
 import { GenerateImageDto, ListAiJobsQueryDto, RemoveBackgroundDto } from './dto/ai-job.dto.js';
@@ -20,7 +20,8 @@ interface ImageInput {
   style: string | null;
   tone?: string | null;
   aspectRatio: AspectRatio;
-  referenceAssetId: string | null;
+  referenceAssetIds?: string[];
+  referenceAssetId?: string | null; // job lama
 }
 
 const IMAGE_JOB_TYPES = [AiJobType.GENERATE_IMAGE, AiJobType.REGENERATE_IMAGE];
@@ -63,7 +64,15 @@ export class AiJobsService {
   // dan langsung kembalikan job supaya client bisa menampilkan loading.
   async generateImage(brandId: string, userId: string, dto: GenerateImageDto): Promise<AiJob> {
     await this.brandsService.findOwned(brandId, userId);
-    await this.assertAsset(brandId, dto.referenceAssetId, 'Gambar referensi');
+    const referenceAssetIds = [
+      ...new Set([
+        ...(dto.referenceAssetIds ?? []),
+        ...(dto.referenceAssetId ? [dto.referenceAssetId] : []),
+      ]),
+    ].slice(0, 4);
+    for (const assetId of referenceAssetIds) {
+      await this.assertAsset(brandId, assetId, 'Gambar referensi');
+    }
 
     const normalizedStyle = dto.style?.trim();
     const normalizedTone = dto.tone?.trim();
@@ -72,7 +81,7 @@ export class AiJobsService {
       style: normalizedStyle && normalizedStyle.toLowerCase() !== 'none' ? normalizedStyle : null,
       tone: normalizedTone && normalizedTone.toLowerCase() !== 'none' ? normalizedTone : null,
       aspectRatio: dto.aspectRatio ?? AspectRatio.SQUARE,
-      referenceAssetId: dto.referenceAssetId ?? null,
+      referenceAssetIds,
     };
     return await this.enqueue(brandId, userId, AiJobType.GENERATE_IMAGE, { ...input });
   }
@@ -143,16 +152,18 @@ export class AiJobsService {
         origin = MediaOrigin.BACKGROUND_REMOVAL;
       } else {
         const input = job.inputJson as unknown as ImageInput;
-        const reference = input.referenceAssetId
-          ? await this.mediaRepository.findOneBy({ id: input.referenceAssetId })
-          : null;
+        const ids =
+          input.referenceAssetIds ?? (input.referenceAssetId ? [input.referenceAssetId] : []);
+        const found = ids.length ? await this.mediaRepository.findBy({ id: In(ids) }) : [];
+        // Urutan referensi mengikuti urutan pilihan pengguna.
+        const references = ids.flatMap((assetId) => found.filter((asset) => asset.id === assetId));
         image = await this.aiProvider.generateImage({
           brandId: job.brandId,
           prompt: input.prompt,
           style: input.style,
           toneOfVoice: input.tone ?? job.brand.toneOfVoice,
           aspectRatio: input.aspectRatio,
-          referenceStorageKey: reference?.storageKey ?? null,
+          referenceStorageKeys: references.map((asset) => asset.storageKey),
         });
         origin = MediaOrigin.IMAGE_AI;
       }

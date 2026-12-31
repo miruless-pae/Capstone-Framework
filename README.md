@@ -317,7 +317,7 @@ Semua endpoint butuh header `Authorization: Bearer <accessToken>` kecuali yang d
   "style": "minimal",
   "tone": "Casual",
   "aspectRatio": "1:1",
-  "referenceAssetId": "<uuid-media>"
+  "referenceAssetIds": ["<uuid-media>"]
 }
 ```
 
@@ -685,7 +685,7 @@ Perilakunya:
 
 | Bagian | Sekarang |
 |---|---|
-| Gambar, hapus background, caption, sentimen | `NineRouterAiProvider` lewat 9router (env `NINEROUTER_*`). Gambar memerlukan `NINEROUTER_IMAGE_MODEL` |
+| Gambar, hapus background, caption, sentimen | `NineRouterAiProvider` lewat 9router (env `NINEROUTER_*`). Buat Gambar memakai Cloudflare Worker (`CLOUDFLARE_WORKER_URL`, `CLOUDFLARE_WORKER_SECRET`); hapus background memerlukan `NINEROUTER_IMAGE_MODEL` |
 | Publish ke platform | Facebook, Instagram, dan Threads. `USE_MOCK_PUBLISHER=true` untuk simulasi |
 | Statistik dan komentar | Ditarik otomatis tiap 6 jam (`INSIGHTS_SYNC_INTERVAL_MS`) atau lewat `POST /brands/:brandId/insights/sync` |
 | OAuth media sosial dan Canva | Alur redirect/callback di server |

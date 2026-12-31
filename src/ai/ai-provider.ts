@@ -17,7 +17,7 @@ export interface ImageRequest {
   style: string | null;
   toneOfVoice: string | null;
   aspectRatio: AspectRatio;
-  referenceStorageKey: string | null;
+  referenceStorageKeys: string[];
 }
 
 export interface BackgroundRemovalRequest {

@@ -334,12 +334,13 @@ Hasilnya otomatis masuk Library brand. Fitur ini tidak memerlukan Canva.
   "style": "minimal",
   "tone": "Casual",
   "aspectRatio": "1:1",
-  "referenceAssetId": "{{mediaId}}"
+  "referenceAssetIds": ["{{mediaId}}"]
 }
 ```
 Hanya `prompt` yang wajib. `tone` teks bebas; bila kosong memakai tone brand.
-`style`: `realistic` | `illustration` | `minimal` | `vibrant`. `aspectRatio`: `1:1` | `4:5` | `9:16` | `5:4` | `16:9`.
-`referenceAssetId` = media milik brand. Simpan `data.id` sebagai `aiJobId`.
+`style`: `realistic` | `illustration` | `minimal` | `vibrant`. `aspectRatio`: `1:1` | `16:9` | `5:4` | `4:3` | `3:2` | `2:1` | `9:16` | `4:5` | `3:4` | `2:3` | `1:2`.
+Gambar dibuat Cloudflare Worker bila `CLOUDFLARE_WORKER_URL` dan `CLOUDFLARE_WORKER_SECRET` diisi; kalau tidak, lewat 9router.
+`referenceAssetIds` = maksimal 4 media milik brand (`referenceAssetId` versi lama masih diterima). Simpan `data.id` sebagai `aiJobId`.
 
 ### GET `{{baseUrl}}/ai-jobs/{{aiJobId}}`
 Setelah `completed`, response menyertakan `resultAsset` (media hasil, `origin: image_ai`) dan

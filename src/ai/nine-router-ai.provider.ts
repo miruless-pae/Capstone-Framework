@@ -12,6 +12,7 @@ import {
   ImageRequest,
   StoredImage,
 } from './ai-provider.js';
+import { CloudflareImageService } from './cloudflare-image.service.js';
 import { KEY_COLOR_HEX, pickKeyColor, removeKeyColor } from './chroma-key.js';
 
 const STYLE_PROMPT: Record<string, string> = {
@@ -48,21 +49,30 @@ const STYLE_PROMPT: Record<string, string> = {
 
 const MAX_INPUT_SIDE = 1536;
 
-// Semua kemampuan AI lewat 9router (model Gemini). Kalau nanti ada modul khusus hapus
+// Kemampuan AI lewat 9router, kecuali Buat Gambar yang memakai Cloudflare Worker bila
+// CLOUDFLARE_WORKER_URL dan CLOUDFLARE_WORKER_SECRET diisi (kosong = model gambar 9router). Kalau nanti ada modul khusus hapus
 // background, cukup ganti isi removeBackground().
 @Injectable()
 export class NineRouterAiProvider extends AiProvider {
   constructor(
     private readonly gemini: GeminiService,
     private readonly storage: StorageService,
+    private readonly cloudflare: CloudflareImageService,
   ) {
     super();
   }
 
   async generateImage(request: ImageRequest): Promise<StoredImage> {
-    const reference = request.referenceStorageKey
-      ? await this.loadImage(request.referenceStorageKey)
-      : undefined;
+    const useCloudflare = this.cloudflare.enabled;
+    // 9router hanya menerima satu gambar masukan.
+    const keys = useCloudflare
+      ? request.referenceStorageKeys
+      : request.referenceStorageKeys.slice(0, 1);
+    const references = await Promise.all(
+      keys.map((key) =>
+        this.loadImage(key, useCloudflare ? CloudflareImageService.MAX_REFERENCE_SIDE : undefined),
+      ),
+    );
     const styleKey = request.style?.trim().toLowerCase() ?? '';
     const styleDescription = styleKey ? (STYLE_PROMPT[styleKey] ?? request.style!.trim()) : '';
     const prompt = [
@@ -71,16 +81,16 @@ export class NineRouterAiProvider extends AiProvider {
       styleDescription ? `Visual style: ${styleDescription}.` : '',
       request.toneOfVoice ? `Mood: ${request.toneOfVoice}.` : '',
       `Aspect ratio: ${request.aspectRatio}. Fill the whole canvas, no border or frame.`,
-      reference ? 'Use the attached image as the visual reference.' : '',
+      references.length === 1 ? 'Use the attached image as the visual reference.' : '',
+      references.length > 1 ? 'Use the attached images as the visual references.' : '',
     ]
       .filter(Boolean)
       .join('\n');
 
-    const image = await this.gemini.generateImage({
-      prompt,
-      aspectRatio: request.aspectRatio,
-      image: reference,
-    });
+    const { aspectRatio } = request;
+    const image = useCloudflare
+      ? await this.cloudflare.generate({ prompt, aspectRatio, references })
+      : await this.gemini.generateImage({ prompt, aspectRatio, image: references[0] });
     return await this.store(request.brandId, 'ai-image.png', await this.toPng(image));
   }
 
@@ -169,11 +179,11 @@ export class NineRouterAiProvider extends AiProvider {
 
   // ---------- internal ----------
 
-  private async loadImage(storageKey: string): Promise<Buffer> {
+  private async loadImage(storageKey: string, maxSide = MAX_INPUT_SIDE): Promise<Buffer> {
     const { data } = await this.gemini.fetchImageBytes(this.storage.publicUrl(storageKey));
     return await sharp(data)
       .rotate() // ikuti orientasi EXIF dari kamera
-      .resize(MAX_INPUT_SIDE, MAX_INPUT_SIDE, { fit: 'inside', withoutEnlargement: true })
+      .resize(maxSide, maxSide, { fit: 'inside', withoutEnlargement: true })
       .png()
       .toBuffer();
   }

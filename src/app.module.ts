@@ -92,6 +92,9 @@ import { InternalModule } from './internal/internal.module.js';
         NINEROUTER_MODEL: Joi.string().allow('').optional(),
         // Model gambar (Buat Gambar + Hapus BG). Kosong = kedua fitur itu nonaktif.
         NINEROUTER_IMAGE_MODEL: Joi.string().allow('').optional(),
+        // Cloudflare Worker untuk Buat Gambar. Kosong = memakai NINEROUTER_IMAGE_MODEL.
+        CLOUDFLARE_WORKER_URL: Joi.string().uri().allow('').optional(),
+        CLOUDFLARE_WORKER_SECRET: Joi.string().allow('').optional(),
         // vibr-ai-agent (chatbot). Kosong = chatbot nonaktif.
         VIBR_AI_BASE_URL: Joi.string().uri().allow('').optional(),
         VIBR_AI_INTERNAL_API_KEY: Joi.string().allow('').optional(),
